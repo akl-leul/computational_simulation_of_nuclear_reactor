@@ -2,7 +2,7 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 14 — Packaging, Docs & Release v1.0.0
+**Current phase:** v2.0 Power Plant add-on (`docs/plant/PLAN.md`)
 **Current step:** all 14 phases approved; v2.0 Power Plant add-on in EXECUTE on `feature/plant3d` (see `docs/plant/PROGRESS.md`)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged

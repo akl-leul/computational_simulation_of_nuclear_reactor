@@ -134,6 +134,9 @@ See [packaging/README.md](../packaging/README.md) for the build commands.
 | ADR | Title |
 |---|---|
 | [ADR-0001](adr/0001-src-layout-and-layering.md) | `src/` layout and layered architecture |
+| [ADR-0002](adr/0002-tabulated-scenario.md) | `tabulated` transient scenario kind (v2.0) |
+| [ADR-0003](adr/0003-power-plant-tab.md) | Seventh "Power Plant" tab and `Ctrl+7` (v2.0) |
+| [ADR-0004](adr/0004-panda3d-embedding.md) | Panda3D for the plant world, embedded in Qt (v2.0, proposed) |
 
 Phase-by-phase design decisions are in [`docs/phases/`](phases/) and the decisions log of
 [`docs/PROGRESS.md`](PROGRESS.md).
