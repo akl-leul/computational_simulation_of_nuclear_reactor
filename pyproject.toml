@@ -85,7 +85,7 @@ ignore = [
 ]
 
 # Physics notation in docstrings/messages is intentional.
-allowed-confusables = ["−", "ρ", "μ", "ε", "ν", "α", "γ", "σ", "×", "·", "’"]
+allowed-confusables = ["−", "–", "ρ", "μ", "ε", "ν", "α", "γ", "σ", "×", "·", "’"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
@@ -108,7 +108,7 @@ warn_unreachable = true
 pretty = true
 
 [[tool.mypy.overrides]]
-module = ["pyvista.*", "pyvistaqt.*", "vtk.*", "vtkmodules.*", "CoolProp.*", "imageio.*", "imageio_ffmpeg.*"]
+module = ["scipy.*", "pyvista.*", "pyvistaqt.*", "vtk.*", "vtkmodules.*", "CoolProp.*", "imageio.*", "imageio_ffmpeg.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]
