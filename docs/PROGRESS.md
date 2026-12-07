@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 09 — Blueprint Engineering Drawings
-**Current step:** EXECUTE
+**Current step:** REPORT — waiting for `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -18,7 +18,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
-| 09 | Blueprint Engineering Drawings | 🔄 EXECUTE | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
+| 09 | Blueprint Engineering Drawings | 🟡 ready for review | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ⏳ | — |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
@@ -863,3 +863,125 @@ Reviewers:
   figures).
 
 Next phase:       Phase 09 — Blueprint Engineering Drawings
+
+## Phase 09 — Blueprint Engineering Drawings — READY FOR REVIEW
+
+Delivered:
+- `visualization/blueprint/themes.py`: frozen `BlueprintTheme`. Three themes: `BLUEPRINT`
+  (#0B3D91, white lines, cyan #7FDBFF dimensions, 5 mm grid), `PAPER` (white/black) and `DARK`
+  (#1E1E1E, #E0E0E0, #56B4E9). `get_theme(name)`.
+- `visualization/blueprint/hatching.py`: `Material` with one hatch each (UO₂ `////`, Zircaloy
+  `xxxx`, water `...`, He gap blank). `hatched_patch` draws an opaque hatched fill plus an
+  outline.
+- `visualization/blueprint/dimensions.py`: `format_mm` (2 decimals; 3 for the gap and clad
+  thickness), `linear_dimension`, `diameter_dimension` (Ø), `radial_dimension` (R),
+  `leader_callout`, `centre_line` (dash-dot), `section_marker`, `scale_bar`, `break_lines`.
+- `visualization/blueprint/title_block.py`: `TitleBlockInfo`, `draw_title_block` and
+  `scale_text`. Fixed texts: RADTHERM, Shaggar Institute of Technology, Dept. of Nuclear
+  Engineering, "Drawn by: Group 3", "EDUCATIONAL — NOT FOR CONSTRUCTION". Each sheet carries its
+  drawing no. `RT-09-00k`, "Sheet k of 4", revision A, issue date, scale, units and case name.
+- `visualization/blueprint/sheets.py`: A3 landscape sheets. Each view is its own axes in
+  real-part millimetres, placed so that 1 real mm = scale × 1 paper mm. The four sheets:
+  1. **Radial section A–A** (10:1): pellet, blank He gap, clad and water in the pitch cell. Ø
+     dimensions for the pellet, clad ID and clad OD; the pitch; gap and clad callouts; centre
+     lines; marker B–B; scale bar; **detail C** of the gap at 50:1 with its own dimensions.
+  2. **Longitudinal section B–B** (2:1, broken view): end caps, pellet stack with pellet
+     boundaries, plenum with spring, coolant channels, flow arrows. Labels: `L = 3660.00 (broken
+     view)`, Ø clad OD, marker A–A, z = 0 / z = L, T_in, and T_out from the result (or "≈ …
+     (estimated, energy balance)").
+  3. **Subchannel unit cell** (10:1): water-hatched flow area, wetted perimeter as a thick line,
+     pitch and Ø dimensions. Formula box with A = p² − π r_co², P_w = 2π r_co and D_h = 4A/P_w;
+     the values come from the geometry properties.
+  4. **17×17 lattice plan** (1:2, see deviations): 264 fuel positions, 24 guide tubes and 1
+     instrument tube; the simulated rod highlighted and called out; 17p and p dimensions; legend
+     with counts; the "visual only" note.
+  - Live overlay (`overlay=True`, steady result): the drawn coolant is coloured cell by cell by
+    T_b. A full-length T_b(z) strip (`inferno`, °C colorbar) is labelled "coolant temperature
+    T_b(z) (1D model, not CFD)". Arrows are offset by `flow_phase` ∈ [0, 1) of the 12 mm spacing.
+  - `all_sheets(...)`, `choose_scale`, `lattice_pattern`.
+  - `export_sheets` writes a multi-page PDF, one SVG per sheet (text kept as text) and one PNG
+    per sheet at 300 dpi, all without software/date metadata.
+- `visualization/blueprint/__init__.py`: the public API.
+- `scripts/phase09_blueprints.py [--out DIR] [--formats …]`: four sheets plus the overlay sheet
+  in each of the three themes.
+- Tests:
+  - `tests/unit/visualization/blueprint/` (`conftest.py`, `test_primitives.py`,
+    `test_sheets.py`; 33 tests);
+  - `tests/integration/test_blueprint_export.py` (3 tests).
+
+Tests:            530 passed, 1 failed, 1 skipped (`test_coolprop_real`: CoolProp not installed);
+                  coverage 99.54 % (core physics/solver coverage 99.93 %; new blueprint modules
+                  98.95 %). The failure is the pre-existing Phase 04 property test
+                  `test_v4_property` (see known issues); all 36 new tests pass.
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Checks:
+
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| Radial labels equal the config (Ø2R_f, Ø2r_ci, Ø2r_co, p, gap, clad) | exact strings | Ø8.19, Ø8.36, Ø9.50, 12.60, 0.084, 0.570 | ✅ |
+| Changing R_f → 4.00 mm and p → 13.00 mm changes the labels on sheets 1, 3 and 4 | old gone, new present | Ø8.00, 13.00, 221.00, He gap 0.180 | ✅ |
+| Subchannel box equals `flow_area_m2`, `wetted_perimeter_m`, `hydraulic_diameter_m` | exact strings | 87.878 mm², 29.845 mm, 11.778 mm | ✅ |
+| Longitudinal labels: L, Ø, T_in, T_out (result) / estimated | strings | 3660.00, Ø9.50, 292.0 °C, 331.5 °C | ✅ |
+| Lattice: 289 positions = 264 fuel + 24 guide + 1 instrument; 90° and transpose symmetric | counts / symmetry | yes | ✅ |
+| Guide-tube, instrument and off-lattice simulated-rod positions rejected | `ValueError` | raised | ✅ |
+| Distinct hatch per material on the right patches (sheets 1–3) | exact | yes | ✅ |
+| Title block fields on all four sheets | strings | yes | ✅ |
+| Theme colours (figure, border, dimension text, hatch); grid only on blueprint | exact | yes | ✅ |
+| Paper scale: axes width / height ÷ data span = scale (all views, incl. detail 50:1) | rel. 1e-6 | equal | ✅ |
+| Scale fallback: p = 25 mm → radial sheet at 5:1, stated in the title block | "Scale: 5:1" | yes | ✅ |
+| Overlay strip array = T_b(°C) per cell; inlet / outlet cells = colormap ends | 1e-8 / exact | equal | ✅ |
+| Arrows shift by `flow_phase` × spacing; `overlay` without result / bad phase rejected | 3.00 mm / `ValueError` | yes | ✅ |
+| Section markers (B–B on sheet 1, A–A on sheet 2), dash-dot centre lines on all sheets | presence | yes | ✅ |
+| No pyplot figures created | unchanged | unchanged | ✅ |
+| Export: PDF 4 pages; SVG text searchable; PNG 300 dpi | 4 / text / 4960 × 3507 px | yes | ✅ |
+| Re-export of SVG and PNG byte-identical | identical | identical | ✅ |
+| Gallery script (pdf + svg) | 21 files | 21 | ✅ |
+
+Artifacts:        `artifacts/phase-09/` (36 files: `sheets_{blueprint,paper,dark}.pdf`,
+                  `sheets_<theme>_{1..4}.{svg,png}`, `overlay_<theme>.pdf`,
+                  `overlay_<theme>_1.{svg,png}`; git-ignored, regenerate with
+                  `python scripts/phase09_blueprints.py`, about 22 s).
+
+Known issues:
+- **Pre-existing failing test: `tests/verification/test_v4_energy_balance.py::test_v4_property`
+  (Phase 04).** Hypothesis drew ṁ = 0.2 kg/s, q' = 14 409 W/m, T_in = 570 K. Config validation
+  correctly rejects that case, because the estimated outlet temperature reaches T_sat
+  (617.94 K). The strategy ranges (ṁ 0.2–0.5, q' 1–20 kW/m, T_in 540–570 K) include boiling
+  cases (up to about 636 K), and earlier runs did not draw one. The test file has not changed
+  since Phase 04 and no Phase 09 code is involved. I did not change it, because that is outside
+  the approved plan. The proposed fix is to narrow the strategy, or to `assume()` the estimated
+  outlet stays below T_sat. **This needs your decision.**
+- At 1:2 the lattice view is small (107 mm) and leaves white space on sheet 4.
+- The radial Ø leaders cross the hatched regions, which is acceptable in drafting but busy. The
+  "C" detail label sits close to its circle.
+- The overlay colours only the short drawn pieces of the channel, which are almost uniform near
+  the inlet and outlet. The full-length strip shows the actual T_b(z).
+- Still open: preset value verification (Geleta/Imran); guide-tube layout marked VERIFY
+  (Siyam/Imran); CoolProp tested only with a fake module.
+
+Deviations from plan:
+- **The lattice sheet is at 1:2, not 1:1.** 17p = 214.2 mm does not fit the 211 mm drawing height
+  above the title block. The planned fallback chose 1:2, and the title block states it.
+- **The PNG size is 4960 × 3507 px, not 4961 × 3508.** Matplotlib truncates 420/25.4 × 300 =
+  4960.6 and 297/25.4 × 300 = 3507.9. The test checks the actual size.
+- **Additions not named in the plan:**
+  - a full-length T_b(z) strip on the overlay sheet, because the broken view shows only about
+    50 mm of the channel;
+  - the end-cap Ø dimension, placed on the top end cap;
+  - `lattice_pattern`, `choose_scale` and `get_theme` as public helpers;
+  - `text_above` on `linear_dimension`, for dimensions too short to hold their text (gap 0.084).
+- **Plan names:** the hatch helper is `hatched_patch` (as planned). The section letters are
+  assigned as the sheet titles state: sheet 1 is section A–A and carries the B–B cutting plane;
+  sheet 2 is section B–B and carries the A–A cutting plane.
+- `CHANGELOG.md` entry added.
+
+Reviewers:
+- Siyam S. Buzuneh: themes, hatching, dimensions, title block, export, the sheets' look; the
+  guide-tube table (VERIFY).
+- Geleta S. Jarso: radial sheet and detail C, pellet stack and illustrative constants.
+- Imran N. Abajebal: subchannel sheet and formula box, flow overlay; guide-tube table (VERIFY).
+- Leul A. Kassahun: sheet API for the GUI tab (`all_sheets`, `flow_phase`, `export_sheets`).
+- Mulisa T. Chali: dimension-equals-config tests.
+
+Next phase:       Phase 10 — Realistic 3D Scene
