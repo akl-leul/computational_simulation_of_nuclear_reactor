@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 05 — Coolant Energy & Coupled Steady-State Solver
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -13,8 +13,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
-| 04 | Coolant Hydraulics & Heat-Transfer Correlations | 🔄 REVIEW | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
-| 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
+| 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
+| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 PLAN | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ⏳ | — |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
@@ -363,7 +363,7 @@ Next phase:       Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
 
 ---
 
-## Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations — READY FOR REVIEW
+## Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `physics/properties.py`: `CoolantState`, `PropertyProvider` protocol, `ConstantProperties`,
