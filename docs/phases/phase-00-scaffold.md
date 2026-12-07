@@ -157,7 +157,7 @@ CI: `ci.yml` is validated by YAML lint locally. **It can only actually run once 
 ## Report — Phase 00 — Repository Scaffold & Tooling — READY FOR REVIEW
 
 Delivered:
-- Branch `phase/00-scaffold` (6 commits on top of `main`@`aaf3a34`).
+- Branch `phase/00-scaffold` (7 commits on top of `main`@`aaf3a34`).
 - `pyproject.toml` (hatchling, dynamic version, deps with lower bounds, extras `coolprop` / `dev`,
   scripts `radtherm` + `radtherm-gui`, ruff / mypy --strict / pytest / coverage config).
 - Root files: `README.md` (with disclaimer), `CHANGELOG.md`, `CONTRIBUTING.md`, `LICENSE` (MIT),
@@ -169,7 +169,7 @@ Delivered:
   `app.py` (GUI stub, no Qt), `utils/exceptions.py`, `utils/logging_setup.py` (TOML dictConfig,
   rotating file in platformdirs log dir, run ID filter, fallback default), `utils/paths.py`,
   `utils/units.py` (°C↔K).
-- 70 stub modules for the full §5 tree (docstring with purpose, owner and implementing phase).
+- 72 stub modules for the full §5 tree (docstring with purpose, owner and implementing phase).
 - Tests: 26 in `tests/unit/` (smoke, CLI, exceptions, logging, units w/ hypothesis, paths,
   architecture/layering guard); empty `integration/`, `verification/`, `gui/`.
 - Docs: `docs/PROGRESS.md`, ADR-0001 (src layout + layering, mermaid diagram), placeholders for
