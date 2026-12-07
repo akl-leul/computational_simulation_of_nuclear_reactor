@@ -42,8 +42,14 @@ with PyInstaller.
      **never** imports Qt. This lets figures and off-screen renders be tested headlessly.
    - **`interface`** (the only Qt code) talks to the core only through **`services`**.
    - **`utils`** (exceptions, logging, units, paths) may be imported by any layer.
+   - **Exception (Phase 01):** `config` may import the **leaf** module
+     `radtherm.physics.saturation` (IAPWS-IF97 T_sat(P)), which is needed to reject inlet and
+     estimated outlet temperatures at or above saturation. That module imports nothing from
+     radtherm except `utils`, so no import cycle is possible. No other `physics` module may be
+     imported by `config`.
 3. **Enforcement.** `tests/unit/test_architecture.py` parses every module with `ast` and fails
-   on a forbidden import.
+   on a forbidden import, and checks that `physics/saturation.py` stays a leaf and is the only
+   physics module imported by `config`.
 4. **Naming note.** The sub-package `radtherm.io` does not shadow the standard library `io`
    because all imports are absolute; modules inside `src/radtherm/` must never be executed as
    scripts (use `python -m radtherm`).
