@@ -16,6 +16,7 @@ from datetime import date
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
@@ -72,6 +73,21 @@ def _flatten(data: Mapping[str, Any], prefix: str = "") -> list[tuple[str, str]]
 
 class ExportService:
     """Stateless exports of a result (and its case)."""
+
+    def tables(self, result: Result, time_s: float | None = None) -> dict[str, pd.DataFrame]:
+        """Tables for the Data tab.
+
+        Steady: ``{"axial": …}``. Transient: ``{"history": …, "axial": …}`` with the axial rows of
+        the snapshot nearest ``time_s`` (default: the last).
+        """
+        if isinstance(result, SteadyResult):
+            return {"axial": steady_axial_table(result)}
+        axial = transient_axial_table(result)
+        times = result.times_s
+        target = float(times[-1]) if time_s is None else float(time_s)
+        nearest = float(times[int(np.argmin(np.abs(times - target)))])
+        rows = axial[axial["time_s"] == nearest].reset_index(drop=True)
+        return {"history": transient_history_table(result), "axial": rows}
 
     def csv(self, result: Result, out_dir: Path | str) -> list[Path]:
         """CSV tables: steady axial / faces / radial; transient history and axial snapshots."""
