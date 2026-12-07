@@ -45,3 +45,6 @@ jobs:
 
       - name: Pytest
         run: pytest -q --cov=radtherm --cov-report=term-missing
+
+      - name: Core coverage gate (physics + solver >= 90 %)
+        run: coverage report --include="src/radtherm/physics/*,src/radtherm/solver/*" --fail-under=90

@@ -1,6 +1,6 @@
 # Phase 02 — Heat Generation
 
-**Status:** PLAN — awaiting `GO`
+**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q4)
 **Branch (on GO):** `phase/02-heat-generation`
 **Owner (review):** Geleta S. Jarso (physics) · Mulisa T. Chali (tests / numerics)
 **Date:** 2026-12-07
@@ -142,3 +142,77 @@ add plotting code here.
 - **Q4 — Step discontinuity in time.** A right-continuous step plus backward Euler means the
   step-response error is first order in Δt. That's expected for V7 (order ≈ 1).
 - **Risk:** none blocking. This is pure analytic code with exact references.
+
+## Report — Phase 02 — Heat Generation — READY FOR REVIEW
+
+Delivered:
+- Branch `phase/02-heat-generation` (6 commits on top of `main` = `origin/main` @ `c1858f4`).
+- `src/radtherm/physics/heat_generation.py` (equations 1–2):
+  - `axial_shape`: F(z) for sine, uniform and chopped cosine (λ per end, L_e = L + 2λ), unit average.
+  - `axial_shape_cell_average`: exact finite-volume cell averages from the closed-form integral.
+  - `axial_peaking_factor`.
+  - `power_factor`: G(t) for all 5 scenarios, scalar or array input.
+  - `reference_volumetric_heat_rate_W_m3` / `linear_heat_rate_avg_W_m` (q'''₀ ↔ q'_avg),
+    `total_power_W`, `volumetric_heat_rate_W_m3` (q'''(z,t) for a case).
+  - Range checks raise `PhysicsRangeError`.
+- `tests/unit/physics/test_heat_generation.py` (82 tests).
+- CI and the TEST commands now enforce the ≥ 90 % `physics/` + `solver/` coverage gate.
+- `docs/theory.md` §2: heat-generation model, normalization, discretization and assumptions
+  (no decay heat, no radial flux depression, no gamma heating).
+
+Tests:            230/230 passed (82 new), coverage 99.7 % overall; physics + solver 100 %
+                  (heat_generation.py 100 % statements and branches); core gate ✅
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks:
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| Unit average of F (quad), all shapes incl. λ = 0.05–1.0 m + 50 random (L, λ) | 1 | 1 | ≤ 2.2e-16 (threshold 1e-10) | ✅ |
+| Σ F̄ᵢΔzᵢ = L (uniform 50 cells, random 38 cells, 1 cell) | L | L | ≤ 2.2e-16 rel (threshold 1e-12) | ✅ |
+| Cell average vs quad, per cell | quad | matches | < 1e-10 rel | ✅ |
+| F̄ → F(z_c) convergence order (sine, N = 20/40/80) | 2 | 1.996, 1.999 | ±0.1 | ✅ |
+| Chopped cosine λ = 0 vs sine | equal | equal | < 1e-12 | ✅ |
+| Peaking factors: sine / λ = 0.1 / λ = 0.3 | π/2 / 1.494355 / 1.383273 | same (and max of F on 10⁵ points) | < 1e-10 rel | ✅ |
+| ∫ q''' πR_f² dz (quad), reference | 65 148 W | 65 148 W | 0.0 rel (threshold 1e-10) | ✅ |
+| Discrete Σ q'''₀ F̄ᵢ πR_f² Δzᵢ, N_z = 50, all shapes | 65 148 W | 65 148 W | ≤ 1e-10 rel | ✅ |
+| q'''₀, reference | 3.377149 × 10⁸ W/m³ | 3.37714909 × 10⁸ | < 1e-6 rel | ✅ |
+| G(t) step / ramp at, before and after events | exact values | exact | < 1e-14 | ✅ |
+| (info) centre-sampling power error, N_z = 50 (rejected approach) | — | 1.65 × 10⁻⁴ rel | — | info |
+
+Artifacts:        none (no plots in Phase 02; profile plots come in Phase 08)
+
+Known issues:
+- None in the delivered code.
+- **Repository incident during this phase (outside this session):** a commit "first commit"
+  (`c1858f4`, README.md only) was made on `phase/02-heat-generation`. The branch was then renamed
+  to `main` (`git branch -M main`, which replaced the old local `main`), and `origin`
+  (GitHub) was added and pushed. My Phase 02 commits therefore landed on `main` locally.
+  **Repair (local only, nothing pushed, no remote history changed):** recreated
+  `phase/02-heat-generation` at the Phase 02 work and reset local `main` to `origin/main`
+  (`c1858f4`). The pushed `c1858f4` contains everything up to the Phase 01 merge, the Phase 02
+  plan, and the README change. Tags `phase-00` and `phase-01` exist only locally; they are not
+  on GitHub.
+- The pushed README.md (`c1858f4`) has a UTF-16 line appended (PowerShell 5.1 `>>`), so git and
+  GitHub treat it as binary. It is fixed on this branch. GitHub keeps the broken version until
+  this phase is merged and pushed.
+- Still open from Phase 01: preset values and sources need Geleta/Imran's verification.
+- CI: a GitHub remote now exists, and the push of `c1858f4` should have triggered `ci.yml` (Phase 01
+  version, without the new gate). I cannot see Actions results here (no `gh` CLI). The new gate
+  step is only checked as valid YAML. The same command passes locally.
+
+Deviations from plan:
+- Extra commit `fix(docs): repair README.md corrupted by a UTF-16 append` (outside the plan,
+  needed because of the incident above).
+- The plan estimated the centre-sampling power error at "≈ 3 × 10⁻⁴". The measured value is
+  1.65 × 10⁻⁴. The design conclusion is unchanged.
+- The core coverage gate command was also added to `README.md` (besides `CLAUDE.md` and
+  `CONTRIBUTING.md`).
+
+Reviewers:
+- Geleta S. Jarso: `physics/heat_generation.py` (shape formulas, normalization, λ convention),
+  `docs/theory.md` §2.
+- Mulisa T. Chali: `tests/unit/physics/test_heat_generation.py` (thresholds, convergence test).
+- Leul A. Kassahun: `ci.yml` coverage gate.
+
+Next phase:       Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding)

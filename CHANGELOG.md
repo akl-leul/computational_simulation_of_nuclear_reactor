@@ -15,3 +15,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   materials, operating conditions, numerics, transient scenarios), TOML load/save, presets
   `pwr_reference`, `low_flow`, `high_power`, IAPWS-IF97 saturation temperature for input
   validation, immutable domain result containers.
+- Phase 02: heat generation q'''(z,t) = q'''₀ F(z) G(t) with sine, uniform and chopped-cosine
+  axial shapes, exact cell averages, G(t) for all scenarios, power conversions; physics/solver
+  ≥ 90 % coverage gate.

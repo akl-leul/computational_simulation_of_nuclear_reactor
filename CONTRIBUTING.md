@@ -22,6 +22,7 @@ Merges to `main` are `--no-ff` and tagged `phase-NN`. `main` is always green.
 ruff check . && ruff format --check .
 mypy src
 pytest -q --cov=radtherm --cov-report=term-missing
+coverage report --include="src/radtherm/physics/*,src/radtherm/solver/*" --fail-under=90
 ```
 
 GUI tests run with `QT_QPA_PLATFORM=offscreen`; 3D tests with PyVista off-screen rendering
