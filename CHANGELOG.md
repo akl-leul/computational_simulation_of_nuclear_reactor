@@ -11,3 +11,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phase 00: repository scaffold (`src/` layout), packaging metadata, ruff / mypy / pytest
   configuration, pre-commit hooks, CI workflow, logging setup with run IDs, exception hierarchy,
   `python -m radtherm --version`, layering architecture test, ADR-0001.
+- Phase 01: validated, immutable case configuration (geometry with derived A / P_w / D_h,
+  materials, operating conditions, numerics, transient scenarios), TOML load/save, presets
+  `pwr_reference`, `low_flow`, `high_power`, IAPWS-IF97 saturation temperature for input
+  validation, immutable domain result containers.

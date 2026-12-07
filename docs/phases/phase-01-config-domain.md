@@ -1,6 +1,6 @@
 # Phase 01 — Configuration & Domain Model
 
-**Status:** EXECUTE (plan approved 2026-12-07 with default answers to Q1–Q6)
+**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q6)
 **Branch (on GO):** `phase/01-config-domain`
 **Owner (review):** Leul A. Kassahun (config, loader) · Geleta S. Jarso (fuel/clad/gap values) ·
 Imran N. Abajebal (coolant values, saturation, roughness) · Mulisa T. Chali (numerics, domain arrays)
@@ -231,3 +231,95 @@ Coverage target: ≥ 90 % for `config/`, `domain/` and `physics/saturation.py`; 
 - **Out of scope for this phase:** visual-only geometry for blueprints/3D (plenum length, end
   caps, pellet height, 17×17 lattice) is added in Phase 09/10 as a separate `VisualGeometry`
   model, so it never feeds the physics.
+
+## Report — Phase 01 — Configuration & Domain Model — READY FOR REVIEW
+
+Delivered:
+- Branch `phase/01-config-domain` (6 code/test commits on top of `main`).
+- `config/`: frozen pydantic v2 models `Geometry` (computed A, P_w, D_h, ε/D_h, gap and clad
+  thickness), `Materials` (`SolidMaterial`, `GapModel`, `CoolantProperties`),
+  `OperatingConditions` (`AxialProfile`, `LocalLosses` with ΣK), `Numerics`, 5 scenarios
+  (discriminated union on `kind`), top-level `RadthermCase` with cross-checks; `FrozenModel`
+  base with `from_mapping()` (→ `ConfigError` listing every problem) and re-validating `replace()`;
+  named constants in `config/constants.py`.
+- `config/loader.py`: `load_case`, `save_case` (inputs only, disclaimer header), `parse_case`,
+  `case_to_dict`, `list_presets`, `load_preset`.
+- `physics/saturation.py`: IAPWS-IF97 region-4 T_sat(P) (leaf module).
+- `domain/`: frozen dataclasses `Mesh`, `FieldState`, `ConvergenceHistory`, `PressureDrop`
+  (total = sum enforced), `ResultSummary`, `SteadyResult`, `TransientResult` (`state_at`); arrays
+  are copied, shape-checked, finite-checked and read-only.
+- Presets: `pwr_reference.toml` (§2.5, source comment on every value), `low_flow.toml`
+  (0.27 kg/s), `high_power.toml` (19.6 kW/m).
+- `ConfigError` now carries `problems: tuple[str, ...]`; ADR-0001 updated; architecture test
+  extended (saturation stays a leaf; config imports no other physics module).
+
+Tests:            148/148 passed (122 new), coverage 99.6 % overall;
+                  config 99 %, domain 100 %, physics (saturation) 100 %
+Lint / types:     ruff ✅  mypy --strict ✅ (90 source files, pydantic plugin enabled)
+
+Numerical checks:
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| A (reference) | 8.787781575e-5 m² (hand) | 8.787781575e-5 | < 1e-9 rel | ✅ |
+| P_w (reference) | 2.984513021e-2 m | 2.984513021e-2 | < 1e-9 rel | ✅ |
+| D_h (reference) | 1.177784317e-2 m | 1.177784317e-2 | < 1e-9 rel | ✅ |
+| A, P_w, D_h (p = 2, r_co = 0.5, exact) | 4 − π/4, π, 4A/π | same | < 1e-12 rel | ✅ |
+| T_sat(0.1 MPa), IF97 Table 35 | 372.755919 K | matches | < 1e-6 K | ✅ |
+| T_sat(1 MPa) | 453.035632 K | matches | < 1e-6 K | ✅ |
+| T_sat(10 MPa) | 584.149488 K | matches | < 1e-6 K | ✅ |
+| T_sat(15.5 MPa) | — | 617.9416 K (344.79 °C) | — | info |
+| T_out estimate, reference | 565.15 + 17800·3.66/(0.30·5500) | 604.63 K (331.48 °C) | < 1e-12 rel | ✅ |
+| T_out estimate, low_flow / high_power | — | 335.87 °C / 335.48 °C | margin ≈ 9 K | info |
+
+Sample error (3 problems in one `ConfigError`):
+```
+Invalid RadthermCase configuration in example.toml (3 problem(s)):
+  - geometry: clad_inner_radius_m (0.004 m) must be greater than fuel_radius_m (0.004096 m): the gap must have positive width
+  - operating.mass_flow_kg_s: mass flow must be positive (got 0.0 kg/s): zero or reversed flow (natural circulation) is outside the RADTHERM model
+  - numerics.under_relaxation = 1.5: Input should be less than or equal to 1
+```
+
+Artifacts:        none (no visual output in this phase)
+
+Known issues:
+- ⚠ **Reference values still need verification (required by §2.5):** every value in
+  `pwr_reference.toml` has a source comment, but they currently cite "proposal §2.5 / typical
+  value of the kind tabulated in Todreas & Kazimi Vol. I" **without exact table/page numbers**.
+  Geleta (solids, gap, power, geometry) and Imran (coolant properties, pressure, flow,
+  roughness) must check and fill these in.
+- Wall roughness 1.5 µm is not in §2.5 (plan Q5): needs a source.
+- Constant coolant ρ/c_p correspond to ≈ 295–300 °C rather than the channel average (plan Q6);
+  kept as specified.
+- Case-level checks (T_in vs T_sat, outlet estimate, event times, spacer positions) only run once
+  every field in every section is individually valid. So the user sees field errors first and
+  cross-check errors on the next attempt. This is pydantic's "after" validator behaviour.
+- The small-subcooling WARNING is logged each time a case is validated (including on
+  `replace()`), so it can repeat.
+- `__main__.py` is still at 0 % coverage (it runs in a subprocess; same as Phase 00).
+- CI has still never run (no GitHub remote).
+
+Deviations from plan:
+- Extra private helper `domain/_arrays.py` (array freezing), in addition to the files approved.
+- `CaseMetadata` defaults to name "unnamed"; `metadata`, `numerics` and `scenario` sections are
+  optional in TOML (defaults used). geometry/materials/operating have **no** code defaults, so the
+  reference values live only in the preset file.
+- `LocalLosses` field names spelled out (`inlet_loss_coefficient`, …) and a computed
+  `total_loss_coefficient` (ΣK) added.
+- `FrozenModel.replace()` added (re-validating copy), and `ConfigError.problems` added for the GUI.
+- Mesh also checks node ordering, `z` centres between faces, fuel nodes inside cladding, and that
+  values are finite.
+- Tooling: ruff `pep8-naming` rules N802/N803/N806/N815/N816 disabled (physics names such as
+  `T_fuel_K`, `saturation_temperature_K`); Greek letters and the minus sign allowed in docstrings;
+  RUF043 ignored in tests; pydantic mypy plugin enabled.
+
+Reviewers:
+- Leul A. Kassahun: `config/_base.py`, `case.py`, `loader.py`, `scenarios.py`, `operating.py`.
+- Geleta S. Jarso: `configs/presets/*.toml` (all solid, gap, geometry and power values + sources),
+  `config/geometry.py`, `config/materials.py`.
+- Imran N. Abajebal: `physics/saturation.py`, coolant values and roughness in the presets,
+  `config/constants.py` (minimum flow, Colebrook range).
+- Mulisa T. Chali: `config/numerics.py`, `domain/*`, `tests/unit/domain/`.
+- Siyam S. Buzuneh: ADR-0001 update.
+
+Next phase:       Phase 02 — Heat Generation
