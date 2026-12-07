@@ -1,4 +1,4 @@
-"""CSV and JSON export of steady results.
+"""CSV and JSON export of steady and transient results.
 
 Owner: Leul A. Kassahun.
 
@@ -18,18 +18,23 @@ import numpy as np
 import pandas as pd
 
 from radtherm.config.loader import case_to_dict
-from radtherm.domain.results import SteadyResult
+from radtherm.domain.results import SteadyResult, TransientResult
 from radtherm.utils.exceptions import ExportError
 from radtherm.version import __version__
 
 __all__ = [
     "DISCLAIMER",
     "STEADY_FILES",
+    "TRANSIENT_FILES",
     "steady_axial_table",
     "steady_summary_dict",
+    "transient_axial_table",
+    "transient_history_table",
+    "transient_summary_dict",
     "write_steady_csv",
     "write_steady_json",
     "write_steady_results",
+    "write_transient_results",
 ]
 
 DISCLAIMER = (
@@ -167,3 +172,99 @@ def write_steady_results(result: SteadyResult, out_dir: Path | str) -> list[Path
     files = write_steady_csv(result, out_dir)
     files.append(write_steady_json(result, Path(out_dir) / STEADY_FILES["summary"]))
     return files
+
+
+# --------------------------------------------------------------------------- transient (Phase 06)
+#: File names written for a transient run.
+TRANSIENT_FILES = {
+    "history": "transient_history.csv",
+    "axial": "transient_axial.csv",
+    "summary": "transient_summary.json",
+}
+
+
+def transient_history_table(result: TransientResult) -> pd.DataFrame:
+    """One row per stored snapshot: boundary values, global temperatures and energy terms."""
+    return pd.DataFrame(
+        {
+            "time_s": result.times_s,
+            "power_W": result.power_W,
+            "mass_flow_kg_s": result.mass_flow_kg_s,
+            "T_inlet_K": result.inlet_temperature_K,
+            "T_outlet_K": result.T_bulk_K[:, -1],
+            "T_centre_max_K": result.T_fuel_K[:, :, 0].max(axis=1),
+            "T_clad_max_K": result.T_clad_K.max(axis=(1, 2)),
+            "T_wall_max_K": result.T_wall_K.max(axis=1),
+            "convected_power_W": result.convected_power_W,
+            "stored_power_W": result.stored_power_W,
+            "energy_balance_rel_error": result.energy_balance_rel_error,
+        }
+    )
+
+
+def transient_axial_table(result: TransientResult) -> pd.DataFrame:
+    """Long-format axial snapshots: one row per (time, cell)."""
+    nt, nz = result.T_bulk_K.shape
+    return pd.DataFrame(
+        {
+            "time_s": np.repeat(result.times_s, nz),
+            "z_m": np.tile(result.mesh.z_m, nt),
+            "T_bulk_K": result.T_bulk_K.ravel(),
+            "T_wall_K": result.T_wall_K.ravel(),
+            "T_centre_K": result.T_fuel_K[:, :, 0].ravel(),
+            "htc_W_m2K": result.heat_transfer_coefficient_W_m2K.ravel(),
+        }
+    )
+
+
+def transient_summary_dict(result: TransientResult) -> dict[str, Any]:
+    """JSON-serializable summary of a transient result."""
+    summary = asdict(result.summary)
+    summary["energy_balance_rel_error"] = _finite(result.summary.energy_balance_rel_error)
+    return {
+        "radtherm_version": __version__,
+        "mode": "transient",
+        "disclaimer": DISCLAIMER,
+        "completed": result.completed,
+        "n_steps": result.n_steps,
+        "n_snapshots": result.n_times,
+        "n_factorizations": result.n_factorizations,
+        "end_time_s": float(result.times_s[-1]),
+        "summary": summary,
+        "mesh": {
+            "n_axial": result.mesh.n_axial,
+            "n_radial_fuel": result.mesh.n_fuel,
+            "n_radial_clad": result.mesh.n_clad,
+        },
+        "case": case_to_dict(result.case),
+    }
+
+
+def write_transient_results(
+    result: TransientResult, out_dir: Path | str, *, snapshots: bool = False
+) -> list[Path]:
+    """Write the history CSV, the JSON summary and (optionally) the axial snapshot CSV.
+
+    Raises:
+        ExportError: If a file cannot be written.
+    """
+    directory = Path(out_dir)
+    written: list[Path] = []
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        path = directory / TRANSIENT_FILES["history"]
+        transient_history_table(result).to_csv(path, index=False, float_format="%.10g")
+        written.append(path)
+        if snapshots:
+            path = directory / TRANSIENT_FILES["axial"]
+            transient_axial_table(result).to_csv(path, index=False, float_format="%.10g")
+            written.append(path)
+        path = directory / TRANSIENT_FILES["summary"]
+        path.write_text(
+            json.dumps(transient_summary_dict(result), indent=2, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        written.append(path)
+    except OSError as exc:
+        raise ExportError(f"cannot write transient results to {directory}: {exc}") from exc
+    return written

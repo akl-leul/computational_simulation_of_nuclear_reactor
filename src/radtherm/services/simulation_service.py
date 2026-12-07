@@ -9,10 +9,11 @@ from pathlib import Path
 
 from radtherm.config.case import RadthermCase
 from radtherm.config.loader import load_case, load_preset
-from radtherm.domain.results import SteadyResult
-from radtherm.io.export import write_steady_results
+from radtherm.domain.results import SteadyResult, TransientResult
+from radtherm.io.export import write_steady_results, write_transient_results
 from radtherm.physics.properties import PropertyProvider
 from radtherm.solver.steady import SteadySolver
+from radtherm.solver.transient import CancelCallback, ProgressCallback, TransientSolver
 from radtherm.utils.exceptions import ConfigError
 
 __all__ = ["SimulationService"]
@@ -46,3 +47,23 @@ class SimulationService:
     def export_steady(self, result: SteadyResult, out_dir: Path | str) -> list[Path]:
         """Write the steady CSV and JSON files; returns the paths written."""
         return write_steady_results(result, out_dir)
+
+    def run_transient(
+        self,
+        case: RadthermCase,
+        *,
+        provider: PropertyProvider | None = None,
+        run_id: str | None = None,
+        progress: ProgressCallback | None = None,
+        cancel: CancelCallback | None = None,
+    ) -> TransientResult:
+        """Run the case's transient scenario from the nominal steady state."""
+        return TransientSolver(provider).solve(
+            case, run_id=run_id, progress=progress, cancel=cancel
+        )
+
+    def export_transient(
+        self, result: TransientResult, out_dir: Path | str, *, snapshots: bool = False
+    ) -> list[Path]:
+        """Write the transient history CSV, JSON summary and optional axial snapshots."""
+        return write_transient_results(result, out_dir, snapshots=snapshots)

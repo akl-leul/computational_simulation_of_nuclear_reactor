@@ -43,7 +43,13 @@ from radtherm.solver.time_integrator import BackwardEulerStepper, build_time_gri
 from radtherm.utils.exceptions import PhysicsRangeError
 from radtherm.utils.logging_setup import current_run_id
 
-__all__ = ["TransientProgress", "TransientSolver", "solve_transient"]
+__all__ = [
+    "CancelCallback",
+    "ProgressCallback",
+    "TransientProgress",
+    "TransientSolver",
+    "solve_transient",
+]
 
 _LOG = logging.getLogger(__name__)
 
