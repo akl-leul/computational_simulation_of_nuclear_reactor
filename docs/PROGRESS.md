@@ -103,7 +103,7 @@ Next phase:       Phase 01 — Configuration & Domain Model
 ## Phase 01 — Configuration & Domain Model — READY FOR REVIEW
 
 Delivered:
-- Branch `phase/01-config-domain` (6 code/test commits on top of `main`).
+- Branch `phase/01-config-domain` (7 commits on top of `main`).
 - `config/`: frozen pydantic v2 models `Geometry` (computed A, P_w, D_h, ε/D_h, gap and clad
   thickness), `Materials` (`SolidMaterial`, `GapModel`, `CoolantProperties`),
   `OperatingConditions` (`AxialProfile`, `LocalLosses` with ΣK), `Numerics`, 5 scenarios
