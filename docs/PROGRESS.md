@@ -2,15 +2,15 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 00 — Repository Scaffold & Tooling
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 01 — Configuration & Domain Model
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
 | Phase | Name | Status | Plan |
 |---|---|---|---|
-| 00 | Repository Scaffold & Tooling | 🟡 READY FOR REVIEW | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
-| 01 | Configuration & Domain Model | ⏳ | — |
+| 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
+| 01 | Configuration & Domain Model | 🔄 PLAN | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ⏳ | — |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ⏳ | — |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
@@ -31,12 +31,13 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   placeholders until real GitHub handles are provided; Python 3.13 added to the CI matrix; no GitHub
   remote/push until instructed; all runtime deps (incl. PySide6/PyVista) installed in Phase 00;
   repo root = `D:\computational_simulation_of_nuclear_reactor`.
+- 2026-12-07 — Phase 00 `APPROVED`; merged `phase/00-scaffold` into `main` (`--no-ff`), tagged `phase-00`.
 
 ## Phase reports
 
 <!-- Reports are appended below at each REPORT step. -->
 
-## Phase 00 — Repository Scaffold & Tooling — READY FOR REVIEW
+## Phase 00 — Repository Scaffold & Tooling — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - Branch `phase/00-scaffold` (7 commits on top of `main`@`aaf3a34`).

@@ -1,6 +1,6 @@
 # Phase 00 — Repository Scaffold & Tooling
 
-**Status:** READY FOR REVIEW — awaiting `APPROVED`
+**Status:** ✅ APPROVED 2026-12-07 — merged to `main`, tag `phase-00`
 **Owner (review):** Leul A. Kassahun (repo structure, CI) · Siyam S. Buzuneh (docs) · Mulisa T. Chali (test config)
 **Date:** 2026-12-07
 
