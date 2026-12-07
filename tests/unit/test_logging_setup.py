@@ -1,0 +1,58 @@
+import logging
+import re
+from pathlib import Path
+
+from radtherm.utils import logging_setup
+from radtherm.utils.paths import configs_dir
+
+RUN_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
+
+
+def _log_file(log_dir: Path) -> Path:
+    return log_dir / logging_setup.LOG_FILE_NAME
+
+
+def _flush() -> None:
+    for handler in logging.getLogger("radtherm").handlers:
+        handler.flush()
+
+
+def test_run_id_format() -> None:
+    assert RUN_ID.match(logging_setup.new_run_id())
+
+
+def test_creates_rotating_file(tmp_log_dir: Path) -> None:
+    logging_setup.configure_logging(configs_dir() / "logging.toml", log_dir=tmp_log_dir)
+    logging.getLogger("radtherm.test").info("hello file")
+    _flush()
+    log_file = _log_file(tmp_log_dir)
+    assert log_file.exists()
+    assert "hello file" in log_file.read_text(encoding="utf-8")
+
+
+def test_run_id_in_records(tmp_log_dir: Path) -> None:
+    run_id = logging_setup.configure_logging(log_dir=tmp_log_dir, level="debug")
+    assert RUN_ID.match(run_id)
+    assert logging_setup.current_run_id() == run_id
+    logging.getLogger("radtherm.solver").debug("iteration 1")
+    _flush()
+    assert f"[{run_id}]" in _log_file(tmp_log_dir).read_text(encoding="utf-8")
+
+
+def test_fallback_without_config(tmp_log_dir: Path, tmp_path: Path) -> None:
+    missing = tmp_path / "does_not_exist.toml"
+    logging_setup.configure_logging(missing, log_dir=tmp_log_dir)
+    logging.getLogger("radtherm.test").info("still works")
+    _flush()
+    text = _log_file(tmp_log_dir).read_text(encoding="utf-8")
+    assert "WARNING" in text
+    assert "built-in default" in text
+    assert "still works" in text
+
+
+def test_invalid_toml_falls_back(tmp_log_dir: Path, tmp_path: Path) -> None:
+    bad = tmp_path / "bad.toml"
+    bad.write_text("this is = = not toml", encoding="utf-8")
+    logging_setup.configure_logging(bad, log_dir=tmp_log_dir)
+    _flush()
+    assert "TOMLDecodeError" in _log_file(tmp_log_dir).read_text(encoding="utf-8")

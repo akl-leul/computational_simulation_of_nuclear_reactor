@@ -1,0 +1,37 @@
+# RADTHERM logging configuration (stdlib logging.config.dictConfig schema, written in TOML).
+# The placeholder "{log_dir}" in handler filenames is replaced at runtime with the per-user
+# log directory from platformdirs. Every record carries a "run_id" field.
+
+version = 1
+disable_existing_loggers = false
+
+[filters.run_id]
+"()" = "radtherm.utils.logging_setup.RunIdFilter"
+
+[formatters.console]
+format = "%(levelname)-8s %(name)s: %(message)s"
+
+[formatters.file]
+format = "%(asctime)s %(levelname)-8s [%(run_id)s] %(name)s: %(message)s"
+
+[handlers.console]
+class = "logging.StreamHandler"
+level = "INFO"
+formatter = "console"
+filters = ["run_id"]
+stream = "ext://sys.stderr"
+
+[handlers.file]
+class = "logging.handlers.RotatingFileHandler"
+level = "DEBUG"
+formatter = "file"
+filters = ["run_id"]
+filename = "{log_dir}/radtherm.log"
+maxBytes = 1048576
+backupCount = 5
+encoding = "utf-8"
+
+[loggers.radtherm]
+level = "DEBUG"
+handlers = ["console", "file"]
+propagate = false

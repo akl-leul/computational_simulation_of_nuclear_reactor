@@ -1,0 +1,31 @@
+# RADTHERM code owners (master prompt section 8).
+# TODO: replace the placeholder handles below with the members' real GitHub usernames, then
+# uncomment the rules. They are commented out so GitHub does not report unknown owners.
+#
+# Leul A. Kassahun   — project lead & integration  -> @LEUL_HANDLE
+# Geleta S. Jarso    — thermal modelling           -> @GELETA_HANDLE
+# Imran N. Abajebal  — fluid mechanics             -> @IMRAN_HANDLE
+# Mulisa T. Chali    — numerics & verification     -> @MULISA_HANDLE
+# Siyam S. Buzuneh   — visualization & docs        -> @SIYAM_HANDLE
+#
+# *                                             @LEUL_HANDLE
+# /.github/                                     @LEUL_HANDLE
+# /packaging/                                   @LEUL_HANDLE
+# /src/radtherm/services/                       @LEUL_HANDLE
+# /src/radtherm/interface/                      @LEUL_HANDLE
+# /src/radtherm/app.py                          @LEUL_HANDLE
+# /src/radtherm/physics/heat_generation.py      @GELETA_HANDLE
+# /src/radtherm/physics/fuel_conduction.py      @GELETA_HANDLE
+# /src/radtherm/physics/cladding_conduction.py  @GELETA_HANDLE
+# /src/radtherm/physics/gap_heat_transfer.py    @GELETA_HANDLE
+# /src/radtherm/physics/fluid_dynamics.py       @IMRAN_HANDLE
+# /src/radtherm/physics/pressure_drop.py        @IMRAN_HANDLE
+# /src/radtherm/physics/heat_transfer.py        @IMRAN_HANDLE
+# /src/radtherm/physics/properties.py           @IMRAN_HANDLE
+# /src/radtherm/solver/                         @MULISA_HANDLE
+# /src/radtherm/validation/                     @MULISA_HANDLE
+# /tests/verification/                          @MULISA_HANDLE
+# /src/radtherm/visualization/                  @SIYAM_HANDLE
+# /src/radtherm/interface/plot_widgets.py       @SIYAM_HANDLE
+# /src/radtherm/interface/viewer_3d.py          @SIYAM_HANDLE
+# /docs/                                        @SIYAM_HANDLE
