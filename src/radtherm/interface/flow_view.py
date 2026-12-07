@@ -499,7 +499,7 @@ class FlowTab(QWidget):
 
     def _cursor_moved(self, time_s: float) -> None:
         anim = self.animation
-        if anim is not None and anim.flow.is_transient and not anim.playing:
+        if not self.stale and anim is not None and anim.flow.is_transient and not anim.playing:
             anim.set_time(time_s)
             self._after_frame()
 

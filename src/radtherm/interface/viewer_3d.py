@@ -289,7 +289,8 @@ class Viewer3D(QWidget):
 
     # -- helpers ------------------------------------------------------------------------------
     def _apply(self, change: Any) -> None:
-        if self.scene is None:
+        # A stale scene belongs to the previous result (e.g. steady): leave it until rebuilt.
+        if self.scene is None or self.stale:
             return
         change(self.scene)
         self.host.refresh()

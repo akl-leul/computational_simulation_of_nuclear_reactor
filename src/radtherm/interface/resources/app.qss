@@ -1,6 +1,8 @@
 /* RADTHERM application stylesheet (light, high contrast). */
 QMainWindow { background: #F5F7FA; }
-QDockWidget::title { background: #0B3C5D; color: white; padding: 4px; }
+QDockWidget { color: white; }
+QDockWidget::title { background: #0B3C5D; padding: 4px; }
+QDockWidget > QWidget { color: #1B2631; }
 QFrame#metricCard { background: white; border: 1px solid #C9D3DD; border-radius: 6px; }
 QFrame#hudOverlay { background: #10202E; color: #E8F1F8; border-radius: 6px; }
 QFrame#hudOverlay QLabel { color: #E8F1F8; }
