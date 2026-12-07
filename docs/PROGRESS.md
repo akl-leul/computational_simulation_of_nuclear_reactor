@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 11 — Flow Animation & "Ride the Flow"
-**Current step:** REPORT — waiting for APPROVED
+**Current phase:** Phase 12 — Desktop GUI (PySide6)
+**Current step:** PLAN
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -20,8 +20,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
-| 11 | Flow Animation & "Ride the Flow" | 🟡 READY FOR REVIEW | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
-| 12 | Desktop GUI (PySide6) | ⏳ | — |
+| 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
+| 12 | Desktop GUI (PySide6) | 🔄 PLAN | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ⏳ | — |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
@@ -96,6 +96,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   overlay in Phase 12; transient Re / p via `channel_hydraulics`; fps reported as measured;
   1280×720 30 fps MP4 + GIF; `jump_to_event` + keys; guided tour and fly-through in scope; 2D
   schematic built now.
+- 2026-12-07 — Phase 11 `APPROVED` with its deviations (profile test by adaptive quadrature at
+  1e-6; HUD u is the cell value; GIF rendered at 1280×720 and downsampled; ASCII on-screen text for
+  "mass flow" / "to"); merged into local `main` (`--no-ff`), tagged `phase-11`. Not pushed.
 
 ## Phase reports
 
@@ -1135,7 +1138,7 @@ Reviewers:
 
 Next phase:       Phase 11 — Flow Animation & "Ride the Flow"
 
-## Phase 11 — Flow Animation & "Ride the Flow" — READY FOR REVIEW
+## Phase 11 — Flow Animation & "Ride the Flow" — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `visualization/flow/velocity_profile.py`: visual cross-section profile in the wall coordinate
