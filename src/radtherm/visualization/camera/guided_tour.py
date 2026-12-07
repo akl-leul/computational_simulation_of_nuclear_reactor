@@ -9,10 +9,9 @@ Owner: Siyam S. Buzuneh · Geleta S. Jarso (fuel and gap captions).
 
 from __future__ import annotations
 
+import textwrap
 from dataclasses import dataclass
 from typing import Any
-
-import textwrap
 
 import numpy as np
 
