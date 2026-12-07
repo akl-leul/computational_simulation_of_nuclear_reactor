@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 10 — Realistic 3D Scene
-**Current step:** EXECUTE
+**Current step:** REPORT (ready for review)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -19,7 +19,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
-| 10 | Realistic 3D Scene | 🔄 EXECUTE | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
+| 10 | Realistic 3D Scene | 🟡 ready for review | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
 | 13 | Hardening & Polish | ⏳ | — |
@@ -990,3 +990,139 @@ Reviewers:
 - Mulisa T. Chali: dimension-equals-config tests.
 
 Next phase:       Phase 10 — Realistic 3D Scene
+
+---
+
+## Phase 10 — Realistic 3D Scene — READY FOR REVIEW
+
+Delivered:
+- `visualization/lattice.py` (new): the 17×17 pattern (`lattice_pattern`, `LatticeCell`, guide-tube
+  table) moved out of `blueprint/sheets.py`. The sheets re-import it, so 2D and 3D share one
+  source; the Phase 09 tests pass unchanged.
+- `visualization/scene/materials.py`: frozen, validated `MaterialLook`. Presets `ZIRCALOY`,
+  `UO2`, `WATER` (opacity 0.25), `HELIUM_GAP`, `STEEL`. `mesh_kwargs(look, pbr=…)` returns PBR or
+  Phong `add_mesh` arguments.
+- `visualization/scene/lighting.py`: key / fill / rim scene lights placed from the scene bounds;
+  procedural sky-to-ground cubemap (NumPy, no download).
+- `visualization/scene/quality.py`:
+  - `QualityLevel` HIGH / MEDIUM / LOW, `QualitySettings`, `GLCapabilities` (parsed from VTK's
+    capability report), `choose_quality`;
+  - `apply_quality` steps down a level and logs a WARNING when a feature raises **or** when a
+    probe render reports a VTK error (VTK only logs shader failures, it does not raise).
+- `visualization/scene/assembly_context.py`: visual-only 17×17 context. 263 other fuel rods
+  (merged), 24 guide tubes, the instrument tube, spacer grids (config positions, else 8
+  illustrative), top and bottom nozzles. Labelled "assembly context: visual only".
+- `visualization/camera/presets.py`: ISOMETRIC, TOP, SIDE, GAP_CLOSE_UP and ASSEMBLY computed from
+  the scene bounds; `interpolate` / `transition` with smoothstep easing (frames for the GUI timer).
+- `visualization/reactor_3d.py`:
+  - pure builders: fuel, gap, clad and coolant structured grids on the true radii (display
+    z = model z × axial scale); pellet stack (chamfered, segmented or one body); end caps,
+    plenum and spring (illustrative);
+  - temperature mapping: solver radial nodes × axial nodes [z₀, cell centres…, L] for fuel and
+    clad; T_b on the faces (steady) or [T_in, cells…] (transient) for the coolant;
+  - `ChannelScene`:
+    - colour modes REALISTIC / THERMAL (shared fuel+clad range, coolant range, °C/K) / GLOW
+      (blackbody blend above 600 °C);
+    - quarter cutaway, exploded view, assembly context, Blueprint-3D toggle;
+    - z-slice; axial scale 0.01–1.0;
+    - transient `set_time` (arrays updated in place, ranges fixed over the run) and a VTK time
+      slider;
+    - camera presets (TOP is a true section: near plane just above the slice);
+    - on-screen labels "computed 1.5D results, not CFD" and "axial scale 1:20 (radii true)";
+    - `texts()` and `mesh(name)` for tests and accessibility.
+- `scripts/phase10_render_gallery.py [--out DIR] [--quick]`: 10 views × 3 quality levels.
+- `.github/workflows/ci.yml`: Xvfb + Mesa OpenGL step on Linux. Tests get GL through the
+  `render_plotter` fixture (`tests/conftest.py`), which starts Xvfb if needed and **skips with
+  the stated reason** if no off-screen context can be made.
+- Tests (62 new):
+  - `tests/unit/visualization/scene/` (materials, lighting, quality, assembly context; 24);
+  - `test_camera_presets.py` (9);
+  - `test_reactor_3d_geometry.py` (13; no rendering);
+  - `test_reactor_3d_scene.py` (15; off-screen);
+  - `tests/integration/test_render_gallery.py` (1).
+
+Tests:            593 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed);
+                  coverage 99.34 % (core physics/solver coverage 100 % lines; new 3D modules
+                  96–100 %: reactor_3d 99 %, quality 96 %, presets 98 %, others 100 %).
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks (reference case, 64 angular nodes):
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| True radii: max r fuel = R_f, clad = [r_ci, r_co], coolant box = ±p/2 | config | equal | max rel 2.2e-16 | ✅ (≤ 1e-12) |
+| Axial extent = L × scale for 0.01, 0.05, 1.0; radii unchanged | L·s | equal | rel ≤ 1e-12 | ✅ |
+| Fuel / clad point T = solver field at the cell centres; ends = end cells | T field | equal | 0 K | ✅ (≤ 1e-12 K) |
+| Coolant point T at each face plane = `T_bulk_faces_K` | T_b faces | equal | 0 K | ✅ (≤ 1e-12 K) |
+| Transient coolant nodes = [T_in(t), T_b cells, last cell] | arrays | equal | 0 K | ✅ |
+| Slice midway between cells = linear interpolation of the field | interp. T | equal | 4.5e-13 K | ✅ (≤ 1e-10 K) |
+| °C arrays = K − 273.15; fuel and clad share one range | exact | exact | 0 | ✅ |
+| Glow weights: base colour at/below 600 °C, colormap end at T_max | exact | exact | 0 | ✅ |
+| Cutaway: no point inside the removed +x/−y quarter (all meshes) | none | none | — | ✅ |
+| Exploded: layer boxes pairwise disjoint; nested when not exploded | structural | yes | — | ✅ |
+| Pellet count = ceil(3.66 / 0.0098) | 374 | 374 | 0 | ✅ |
+| Pellet stack length = L × scale (float32 VTK points) | 0.183 m | 0.183 m | rel 9.1e-9 | ✅ (≤ 1e-6) |
+| Assembly: 263 + 1 simulated + 24 guide + 1 instrument = 289; spacers from config | counts | yes | — | ✅ |
+| `set_time`: same mesh objects and actor count, arrays = snapshot, ranges fixed | in place | yes | 0 K | ✅ |
+| Camera presets: focal point inside the bounds, view-up ⟂ view | 1e-9 | yes | < 1e-9 | ✅ |
+| Transition: exact endpoints, n frames, unit up, monotone easing (Hypothesis) | 1e-12 | yes | — | ✅ |
+| Quality: llvmpipe / GDI / GL 3.1 → LOW; Intel GL 4.5 → requested; raising feature or probe error → step down + WARNING | rule | yes | — | ✅ |
+| "not CFD" label in every mode and in Blueprint-3D | present | present | — | ✅ |
+| Render smoke LOW + MEDIUM: 320 × 240 image; realistic ≠ thermal | differ | differ | — | ✅ |
+| Gallery `--quick`: 10 PNGs with the expected names and size | 10 | 10 | — | ✅ |
+
+Artifacts:        `artifacts/phase-10/` (30 PNGs, 1600 × 1200:
+                  `{thermal_isometric, thermal_cutaway, realistic_cutaway, glow_cutaway,
+                  gap_close_up, exploded, top_section, side_elevation, assembly_context,
+                  blueprint_3d}_{high,medium,low}.png`; git-ignored, regenerate with
+                  `python scripts/phase10_render_gallery.py`, about 40 s). Rendered on Intel
+                  Iris Xe (OpenGL 4.5) with no VTK errors; detection kept every requested level.
+
+Known issues:
+- **No shadows at any level (see deviations).**
+- **Gap close-up.** The 84 µm gap and the 0.57 mm clad are thin strips next to the fuel face. The
+  view mainly shows the fuel's radial gradient. SSAO also draws a thin dark line where the two
+  cut faces meet on the axis.
+- **Clad colour.** The clad (≈ 320–350 °C) sits at the dark end of the shared fuel+clad scale,
+  as planned. It reads as nearly black in THERMAL mode.
+- **Exploded labels.** Labels are placed above the heated top and can touch the plenum and
+  spring at small window sizes.
+- **Not verified on Linux CI.** The Xvfb step has not run on CI yet (nothing has been pushed).
+  It is verified only locally on Windows with a real GPU. If Mesa cannot create a context there,
+  the render tests skip with the reason; they do not pass silently.
+- Carried over: preset value verification (Geleta/Imran); guide-tube layout marked VERIFY
+  (Siyam/Imran).
+
+Deviations from plan:
+- **HIGH has no shadow pass, so HIGH = MEDIUM's passes + SSAA, 96 angular nodes and chamfered
+  pellets.** With VTK 9.7.2 the shadow pass fails to compile the shaders of unlit and line
+  actors (the slice, Blueprint-3D edges, the highlight ring). Together with SSAO it also fails
+  for every actor added after the first render, which is every toggle. Shadows only, or SSAO
+  only, does not fix both. The plan's risk note expected this; the `shadows` flag remains for
+  newer VTK.
+- **Exploded view direction (Q3).** The approved answer was "outward along the cut bisector". Along
+  the bisector the layers move toward the isometric camera and look stacked vertically. The
+  layers now sit side by side along x = y (screen-right in the isometric view). The quarter cut
+  of each layer still faces the camera, and the layers stay disjoint.
+- **Cutaway quadrant.** The removed quarter is +x / −y (θ from 270° to 360°), so the open cut
+  faces the isometric camera. Earlier drafts used +x / +y.
+- **Additions not named in the plan:**
+  - the TOP preset clips the near plane just above the slice, so the view is a true section
+    (otherwise the upper end cap hides the slice);
+  - a probe render in `apply_quality`;
+  - `ChannelScene.mesh(name)` and `texts()`;
+  - `SSAO_BIAS_FRACTION` (VTK's absolute default bias is far too big for a 0.2 m scene);
+  - `ChannelScene.screenshot` renders the window first (before `show()`,
+    `Plotter.screenshot` reuses the last frame).
+- `CHANGELOG.md` entry added.
+
+Reviewers:
+- Siyam S. Buzuneh: materials, lighting, quality levels and fallback, camera presets, the scene's
+  look (gallery).
+- Geleta S. Jarso: fuel / clad mapping, pellet stack, glow mode.
+- Imran N. Abajebal: coolant volume and T_b mapping, assembly context (spacer grids).
+- Leul A. Kassahun: `ChannelScene` API for the Phase 12 GUI (`set_*`, `set_time`, `camera_to`
+  frames, `mesh`, `texts`).
+- Mulisa T. Chali: mapping-equals-field tests, CI Xvfb step.
+
+Next phase:       Phase 11 — Flow Animation & "Ride the Flow"
