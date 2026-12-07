@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 12 — Desktop GUI (PySide6)
-**Current step:** PLAN
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -21,7 +21,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
-| 12 | Desktop GUI (PySide6) | 🔄 PLAN | [phase-12-gui.md](phases/phase-12-gui.md) |
+| 12 | Desktop GUI (PySide6) | 🔄 EXECUTE | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ⏳ | — |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
@@ -99,6 +99,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Phase 11 `APPROVED` with its deviations (profile test by adaptive quadrature at
   1e-6; HUD u is the cell value; GIF rendered at 1280×720 and downsampled; ASCII on-screen text for
   "mass flow" / "to"); merged into local `main` (`--no-ff`), tagged `phase-11`. Not pushed.
+- 2026-12-07 — Phase 12 plan `GO` with defaults Q1–Q7: plan from the exit criteria (proposal
+  §10.1/10.4 not available); static 3D fallback for offscreen GUI tests, native screenshots by
+  script; `openpyxl` as a main dependency; Pause / Cancel disabled for steady runs; separate
+  scenes for the 3D and Flow tabs; the Summary tab is the dashboard; MP4 export on the GUI thread
+  in timer chunks.
 
 ## Phase reports
 
