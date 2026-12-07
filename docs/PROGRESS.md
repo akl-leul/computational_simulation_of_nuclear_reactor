@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 08 — 2D Engineering Visualization
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 09 — Blueprint Engineering Drawings
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -17,8 +17,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
-| 08 | 2D Engineering Visualization | 🔄 REVIEW | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
-| 09 | Blueprint Engineering Drawings | ⏳ | — |
+| 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
+| 09 | Blueprint Engineering Drawings | 🔄 PLAN | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ⏳ | — |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
@@ -75,6 +75,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   slice/snapshot (no interpolation); q' + q'' heat-generation plot; pressure/flow/heat generation
   steady-only; gallery git-ignored; verification figures moved to the shared style; Phase 06
   script untouched.
+- 2026-12-07 — Phase 08 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-08`. Not pushed.
 
 ## Phase reports
 
@@ -770,7 +771,7 @@ Next phase:       Phase 08 — 2D Engineering Visualization
 
 ---
 
-## Phase 08 — 2D Engineering Visualization — READY FOR REVIEW
+## Phase 08 — 2D Engineering Visualization — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `visualization/style.py`:
