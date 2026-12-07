@@ -33,3 +33,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phase 07: verification suite V1–V10 as structured records (V6 mesh-refinement studies added),
   sensitivity helper (ṁ, q', h_gap, T_in), verification figures and the generated
   `docs/verification_report.md` (`scripts/generate_verification_report.py`).
+- Phase 08: 2D engineering figures (radial, axial, heat generation, pressure, flow, r–z map,
+  transient history), shared colour-blind-safe style with °C/K toggle, plot gallery script.

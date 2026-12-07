@@ -2,7 +2,7 @@
 
 Pure factories: data object → :class:`matplotlib.figure.Figure` built with the object-oriented
 API (no ``pyplot``, no global backend state, nothing is shown). :func:`save_figure` writes a PNG
-through the Agg canvas with fixed dpi and no software metadata, so regenerated files differ only
+through the shared style (fixed dpi, no software metadata), so regenerated files differ only
 when the data does.
 
 Owner: Siyam S. Buzuneh (layout) · Mulisa T. Chali (content).
@@ -17,7 +17,6 @@ from typing import Any
 
 import numpy as np
 from matplotlib.axes import Axes
-from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.figure import Figure
 from matplotlib.ticker import NullFormatter
 
@@ -25,6 +24,14 @@ from radtherm.physics.fluid_dynamics import RE_LAMINAR_MAX
 from radtherm.physics.pressure_drop import COLEBROOK_RE_MIN
 from radtherm.validation.sensitivity import SensitivityParameter, SensitivitySweep
 from radtherm.validation.suite import ProfileOverlay, RefinementStudy, TimeSeries
+from radtherm.visualization.style import DPI as STYLE_DPI
+from radtherm.visualization.style import (
+    FIGURE_SIZES_IN,
+    GREY,
+    OKABE_ITO,
+    ROLES,
+    save_png,
+)
 
 __all__ = [
     "DPI",
@@ -36,28 +43,31 @@ __all__ = [
     "time_series_figure",
 ]
 
-DPI = 120
-SINGLE_SIZE_IN = (6.4, 4.8)
-WIDE_SIZE_IN = (11.0, 4.6)
-GRID_SIZE_IN = (10.0, 8.0)
+DPI = STYLE_DPI
+SINGLE_SIZE_IN = FIGURE_SIZES_IN["single"]
+WIDE_SIZE_IN = FIGURE_SIZES_IN["wide"]
+GRID_SIZE_IN = FIGURE_SIZES_IN["grid"]
 MAX_PANELS_PER_ROW = 3
 NUMERICAL_STYLE: dict[str, Any] = {
     "marker": "o",
     "linestyle": "none",
     "markersize": 4,
+    "color": OKABE_ITO["blue"],
     "label": "numerical",
 }
-ANALYTICAL_STYLE: dict[str, Any] = {"linestyle": "-", "linewidth": 1.2, "label": "analytical"}
-GUIDE_STYLE: dict[str, Any] = {"linestyle": ":", "linewidth": 1.0, "color": "0.4"}
+ANALYTICAL_STYLE: dict[str, Any] = {
+    "linestyle": "-",
+    "linewidth": 1.2,
+    "color": OKABE_ITO["vermillion"],
+    "label": "analytical",
+}
+GUIDE_STYLE: dict[str, Any] = {"linestyle": ":", "linewidth": 1.0, "color": GREY}
 BAND_ALPHA = 0.15
 
 
 def save_figure(fig: Figure, path: Path) -> Path:
-    """Write ``fig`` as PNG (fixed dpi, no software metadata) and return the path."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    FigureCanvasAgg(fig)
-    fig.savefig(path, dpi=DPI, metadata={"Software": None})
-    return path
+    """Write ``fig`` as a metadata-free PNG (alias of :func:`style.save_png`)."""
+    return save_png(fig, path)
 
 
 def overlay_figure(overlay: ProfileOverlay) -> Figure:
@@ -103,7 +113,7 @@ def convergence_figure(studies: Sequence[RefinementStudy], title: str) -> Figure
     for ax, s in zip(axes, plotted, strict=False):
         positive = s.errors > 0.0
         h, e = s.error_steps[positive], s.errors[positive]
-        ax.loglog(h, e, marker="o", label=s.reference)
+        ax.loglog(h, e, marker="o", color=OKABE_ITO["blue"], label=s.reference)
         order = s.expected_order
         if order is not None and e.size:
             _slope_guide(ax, h, e, order)
@@ -124,7 +134,7 @@ def time_series_figure(series: TimeSeries) -> Figure:
     fig = Figure(figsize=SINGLE_SIZE_IN, layout="constrained")
     ax = fig.subplots()
     positive = series.values > 0.0
-    ax.semilogy(series.time_s[positive], series.values[positive])
+    ax.semilogy(series.time_s[positive], series.values[positive], color=OKABE_ITO["blue"])
     ax.set_xlabel("t (s)")
     ax.set_ylabel(series.y_label)
     ax.set_title(series.title)
@@ -136,8 +146,12 @@ def friction_figure(overlay: ProfileOverlay) -> Figure:
     """Darcy f vs Re across the laminar / transition / turbulent switches (V10)."""
     fig = Figure(figsize=SINGLE_SIZE_IN, layout="constrained")
     ax = fig.subplots()
-    ax.loglog(overlay.x, overlay.numerical, label="f_D used by RADTHERM")
-    ax.axvspan(RE_LAMINAR_MAX, COLEBROOK_RE_MIN, alpha=BAND_ALPHA, label="transition band")
+    ax.loglog(
+        overlay.x, overlay.numerical, color=ROLES["flow"]["color"], label="f_D used by RADTHERM"
+    )
+    ax.axvspan(
+        RE_LAMINAR_MAX, COLEBROOK_RE_MIN, color=GREY, alpha=BAND_ALPHA, label="transition band"
+    )
     for re_switch in (RE_LAMINAR_MAX, COLEBROOK_RE_MIN):
         ax.axvline(re_switch, **GUIDE_STYLE)
     ax.set_xlabel(overlay.x_label)
@@ -158,13 +172,19 @@ def sensitivity_figure(sweeps: Sequence[SensitivitySweep]) -> Figure:
     for ax, sweep in zip(axes, sweeps, strict=False):
         x = sweep.values
         nominal = x == sweep.nominal_value
-        for quantity, label, marker in (
-            ("peak_fuel_K", "peak fuel T", "o"),
-            ("peak_clad_K", "peak clad T", "s"),
+        for quantity, label, marker, role in (
+            ("peak_fuel_K", "peak fuel T", "o", "fuel"),
+            ("peak_clad_K", "peak clad T", "s", "clad"),
         ):
             y = sweep.series(quantity)
             base = y[nominal][0] if np.any(nominal) else np.nan
-            ax.plot(x, y - base, marker=marker, label=f"{label} (nominal {base:.1f} K)")
+            ax.plot(
+                x,
+                y - base,
+                marker=marker,
+                color=ROLES[role]["color"],
+                label=f"{label} (nominal {base:.1f} K)",
+            )
         ax.axvline(sweep.nominal_value, **GUIDE_STYLE)
         ax.axhline(0.0, **GUIDE_STYLE)
         ax.set_xlabel(SensitivityParameter(sweep.parameter).label)

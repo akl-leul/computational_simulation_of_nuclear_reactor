@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 08 — 2D Engineering Visualization
-**Current step:** PLAN — awaiting `GO`
+**Current step:** REPORT — awaiting `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -17,7 +17,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
-| 08 | 2D Engineering Visualization | 🔄 PLAN | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
+| 08 | 2D Engineering Visualization | 🔄 REVIEW | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
 | 10 | Realistic 3D Scene | ⏳ | — |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
@@ -70,6 +70,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   committed under `docs/figures/verification/`; `validation` guarded as core; sensitivity ±30 %
   (ṁ, q', h_gap) and ±30 K (T_in); existing V-tests kept unchanged; no CLI command this phase.
 - 2026-12-07 — Phase 07 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-07`. Not pushed.
+- 2026-12-07 — Phase 08 plan `GO` with defaults: °C display (K option); Okabe–Ito line palette with
+  fixed roles, `inferno` heat map; per-slice clad max = inner node, fuel max = centreline; nearest
+  slice/snapshot (no interpolation); q' + q'' heat-generation plot; pressure/flow/heat generation
+  steady-only; gallery git-ignored; verification figures moved to the shared style; Phase 06
+  script untouched.
 
 ## Phase reports
 
@@ -762,3 +767,94 @@ Reviewers:
   architecture-guard change.
 
 Next phase:       Phase 08 — 2D Engineering Visualization
+
+---
+
+## Phase 08 — 2D Engineering Visualization — READY FOR REVIEW
+
+Delivered:
+- `visualization/style.py`:
+  - Okabe–Ito palette with fixed colour roles (fuel, clad, wall, coolant, saturation, power,
+    flow, reference), each with its own line style and marker;
+  - `inferno` colormap;
+  - `TemperatureUnit` (°C by default, K option; converted at the display boundary);
+  - standard sizes, `new_figure`, `style_axes`, `line_style` and `save_png` (metadata-free).
+- `visualization/snapshots.py`: `field_at` (steady field or the nearest transient snapshot),
+  `axial_index` (nearest slice), `hottest_slice`.
+- `visualization/engineering_plots.py`:
+  - `radial_profile_figure` (fuel + gap band + clad + coolant T_b, gap ΔT annotated);
+  - `axial_temperature_figure` (centreline, inner clad, wall, bulk, T_sat, peaks marked);
+  - `heat_generation_figure` (q' per cell, q'_avg·F(z), wall heat flux on a second axis);
+  - `pressure_figure` (p(z) from the plenum, ΔP-term bars);
+  - `flow_summary_figure` (u(z), Re(z), visible regime boundaries, summary box);
+  - `transient_history_figure` (ΔT from t = 0, drivers P/P₀, ṁ/ṁ₀ and T_in, per-step energy
+    error).
+- `visualization/temperature_map.py`: `rz_temperature_map`, with control-volume cells, a blank
+  gap, a shared colour scale, isotherms and the hot spot marked.
+- `utils/units.py`: `kelvin_to_celsius_array`.
+- `visualization/verification_figures.py`: now uses the shared style and palette. The
+  verification figures were regenerated (colours only); `docs/verification_report.md` is
+  unchanged.
+- `scripts/phase08_plot_gallery.py [--coarse]`: 21 PNGs (7 steady and 14 transient).
+- Tests:
+  - `tests/unit/visualization/conftest.py`, `test_style.py`, `test_snapshots.py`,
+    `test_engineering_plots.py`, `test_temperature_map.py`;
+  - `tests/integration/test_plot_gallery.py`.
+
+Tests:            495 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed), coverage
+                  99.70 % (core physics/solver coverage 99.93 %; new visualization modules 98.73 %)
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Checks:
+
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| Plotted data equal the result arrays (radial, axial, q', q'', p, u, Re, histories) | 1e-12 | equal | ✅ |
+| °C vs K curves differ by exactly 273.15 | exact | 273.15 | ✅ |
+| q'_avg·F(z) reference averages to q'_avg over L (trapezoid, 200 points) | rel. 1e-3 | 17.8 kW/m | ✅ |
+| ΔP bars equal friction / local / elevation / total | exact | 37.2 / 12.0 / 26.1 / 75.3 kPa | ✅ |
+| r–z map: fuel and clad meshes only, gap R_f…r_ci blank, colorbar unit | structural | yes | ✅ |
+| Every axis label carries a unit in parentheses (10 figures) | all | all | ✅ |
+| No pyplot figures created (pure factories) | 0 | 0 | ✅ |
+| Okabe–Ito colours, distinct colour and line style per quantity | exact | yes | ✅ |
+| Steady-only figures reject transient results | `TypeError` | raised | ✅ |
+| Gallery script, coarse mesh | 21 PNGs | 21 | ✅ |
+
+Artifacts:        `artifacts/phase-08/*.png` (21 figures: `steady_*`,
+                  `transient_{power_step,flow_step}_{history,radial,axial,map}_*`; git-ignored,
+                  regenerate with `python scripts/phase08_plot_gallery.py`).
+
+Known issues:
+- **The velocity and Re plots are flat for the reference case.** With constant properties, ρ and μ
+  do not change along the channel, so u and Re are uniform (Re ≈ 4.47e5). The plot is correct but
+  not very informative until temperature-dependent properties (CoolProp) are used.
+- The regime-boundary lines are drawn only when they are within a factor 2 of the plotted Re
+  range. For the reference case none are drawn, and the summary box states "regime: turbulent".
+  That drawing line is covered by a unit test of the helper, not by a full figure.
+- In the transient history, the legend of the drivers panel can overlap the curves (it is placed
+  automatically). This is cosmetic.
+- Still open: preset value verification (Geleta/Imran); CoolProp tested only with a fake module.
+
+Deviations from plan:
+- **The top panel of the transient history shows ΔT from t = 0, not absolute temperatures.** The
+  starting values are given in the legend. On one absolute axis (fuel about 1 300 °C, coolant
+  about 330 °C) the transient changes were invisible.
+- **The pressure bar chart's x label is "term (–)".** The unit-label test caught that the
+  category axis had no unit marker.
+- **The r–z heat map has no grid**, because a grid hid the colour field.
+- **`snapshots.py` gained `hottest_slice`**, which the radial plot and the map share.
+- **`verification_figures.save_figure` is now an alias** of `style.save_png`, and the duplicate
+  Agg code was removed.
+
+Reviewers:
+- Siyam S. Buzuneh: `visualization/style.py`, `engineering_plots.py`, `temperature_map.py`, the
+  gallery and its look.
+- Mulisa T. Chali: `visualization/snapshots.py`, data-equality tests, and the verification-figure
+  restyle.
+- Imran N. Abajebal: `pressure_figure`, `flow_summary_figure` (regime boundaries, flat u/Re note).
+- Geleta S. Jarso: `radial_profile_figure` (gap band, ΔT), `heat_generation_figure`,
+  `rz_temperature_map`.
+- Leul A. Kassahun: API shape for the GUI (`size_in`, unit toggle, `TypeError` for steady-only
+  figures).
+
+Next phase:       Phase 09 — Blueprint Engineering Drawings
