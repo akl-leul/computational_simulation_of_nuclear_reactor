@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 05 — Coolant Energy & Coupled Steady-State Solver
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 06 — Transient Solver
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -14,8 +14,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
-| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 REVIEW | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
-| 06 | Transient Solver | ⏳ | — |
+| 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
+| 06 | Transient Solver | 🔄 PLAN | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
@@ -59,6 +59,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   values reported, order ≈ 1); march with radial wall heat; lagged cellwise c_p; new SteadyResult
   fields as arrays; T_b ≥ T_sat error, T_w ≥ T_sat warning; CSV/JSON layout + thin
   SimulationService + `--preset`; runtime test < 1 s; relax T_b only, residual over all fields.
+- 2026-12-07 — Phase 05 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-05`. Not pushed.
 
 ## Phase reports
 
@@ -436,7 +437,7 @@ Next phase:       Phase 05 — Coolant Energy & Coupled Steady-State Solver
 
 ---
 
-## Phase 05 — Coolant Energy & Coupled Steady-State Solver — READY FOR REVIEW
+## Phase 05 — Coolant Energy & Coupled Steady-State Solver — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `physics/coolant_energy.py`: steady first-order upwind (donor-cell) march of eq. 7 with
