@@ -1,6 +1,6 @@
 # Phase 08 — 2D Engineering Visualization
 
-**Status:** EXECUTE (plan approved 2026-12-07 with default answers to Q1–Q9)
+**Status:** REPORT — READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q9)
 **Branch (on GO):** `phase/08-engineering-plots`
 **Owner (review):** Siyam S. Buzuneh (all figures, style, gallery) · Mulisa T. Chali (data
 selection from results, snapshot lookup) · Imran N. Abajebal (pressure and flow figures) ·
