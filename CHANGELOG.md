@@ -30,3 +30,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phase 06: backward-Euler `TransientSolver` (all solid nodes + coolant in one sparse system, LU
   reuse), all four scenarios, steady initial condition, progress/cancel hooks, transient
   export and `radtherm run --mode transient`, V5/V7/V8 checks.
+- Phase 07: verification suite V1–V10 as structured records (V6 mesh-refinement studies added),
+  sensitivity helper (ṁ, q', h_gap, T_in), verification figures and the generated
+  `docs/verification_report.md` (`scripts/generate_verification_report.py`).

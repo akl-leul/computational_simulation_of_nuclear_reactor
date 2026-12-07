@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 07 — Verification Suite & Auto Report
-**Current step:** EXECUTE
+**Current step:** REPORT — awaiting `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -16,7 +16,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
-| 07 | Verification Suite & Auto Report | 🔄 EXECUTE | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
+| 07 | Verification Suite & Auto Report | 🔄 REVIEW | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
 | 10 | Realistic 3D Scene | ⏳ | — |
@@ -648,3 +648,116 @@ Reviewers:
   figures.
 
 Next phase:       Phase 07 — Verification Suite & Auto Report
+
+---
+
+## Phase 07 — Verification Suite & Auto Report — READY FOR REVIEW
+
+Delivered:
+- `validation/suite.py`: `CheckResult`, `RefinementStudy` (observed order, Richardson estimate),
+  `ProfileOverlay`, `TimeSeries`, `SuiteSettings` (full / quick), one function per check
+  V1–V10, `run_verification_suite`, `with_values` (dotted-path case copy, re-validated).
+- `validation/sensitivity.py`: `SensitivityParameter` (ṁ, q', h_gap, T_in),
+  `sensitivity_sweep` / `sensitivity_study`, invalid and out-of-range points recorded with their
+  message, normalised coefficient S = (x/(y − T_in)) ∂y/∂x.
+- `visualization/verification_figures.py`: analytical overlays, log-log convergence, V8 decay,
+  V10 friction factor, 2×2 sensitivity panels. Uses the object-oriented API (no pyplot);
+  metadata-free PNGs are byte-identical across runs.
+- `io/verification_report.py`: Markdown rendering and writing.
+- `scripts/generate_verification_report.py [--quick]`: exit code 1 if any check fails.
+- `docs/verification_report.md` (generated, full run) and `docs/figures/verification/*.png`
+  (8 files, 572 kB).
+- `docs/theory.md` §7: observed order, Richardson estimate, V6 findings, sensitivity
+  coefficient.
+- Tests:
+  - `tests/verification/test_v6_mesh_refinement.py`;
+  - `tests/unit/validation/test_suite.py`, `test_sensitivity.py`;
+  - `tests/unit/io/test_verification_report.py`;
+  - `tests/unit/visualization/test_verification_figures.py`;
+  - `tests/integration/test_generate_verification_report.py`.
+- `tests/unit/test_architecture.py`: `validation` is now a guarded core package.
+
+Tests:            464 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed), coverage
+                  99.79 % (core physics/solver coverage 99.93 %; validation 99.50 %)
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks (full run, `docs/verification_report.md`; all 25 records pass):
+
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| V1 fuel parabola, peak slice | < 0.5 % | 2.0e-14 | ✅ |
+| V2 clad log profile / V2b gap ΔT | < 0.5 % | 2.8e-5 / 3.5e-14 | ✅ |
+| V3 coolant faces / V3b cell centres | < 0.5 % | 4.0e-14 / 1.06e-3 | ✅ |
+| V4 steady energy balance | < 0.1 % | 4.1e-14 | ✅ |
+| V5 transient balance, 4 scenarios (solver and independent) | < 1 % every step | ≤ 1.23e-13 | ✅ |
+| V6a clad radial order, N_c = 4…32 | 2 ± 0.1 | 1.999, 2.000, 2.000 | ✅ |
+| V6b fuel radial, N_f = 3…60 | exact (< 1e-10) | ≤ 1.6e-13 | ✅ |
+| V6c coolant axial order (upwind), N_z = 25…200 | 1 ± 0.1 | 0.999, 1.000, 1.000 | ✅ |
+| V6d coupled average fuel T vs N_z | monotone | differences 0.395, 0.197, 0.099 K (order 1.000) | ✅ |
+| V6, info: Richardson error of the average fuel T at N_z = 50 | — | ≈ 0.40 K (981.17 vs 980.78 K) | info |
+| V6, info: peak fuel T, N_z = 50 vs 200 | — | 1578.38 vs 1578.13 K | info |
+| V7a/b time order, power step / flow step | 1 ± 0.1 | 0.977–0.995 / 0.946–1.035 | ✅ |
+| V7, info: Δt 0.4/0.2/0.1 s | — | 0.895 (pre-asymptotic) | info |
+| V8 uniform start → steady, 100 s / V8b fixed point | < 0.1 K | 1.25e-7 K / 9.1e-12 K | ✅ |
+| V9a q''' = 0 / V9b h → ∞ / V9c h_gap → ∞ | 1e-6 / 1e-5 / 1e-5 K | 5.9e-12 / 9.4e-7 / 1.1e-6 K | ✅ |
+| V10a ṁ = ρAu / V10b f_D jump / V10c warning / V10d ΔP sum | identities | 0 / 1e-12 / issued / 0 | ✅ |
+| Sensitivity, h_gap: peak fuel T linear in 1/h_gap, slope q'/(2πR_f) | rel. 1e-9 | passes | ✅ |
+| Sensitivity, T_in: one-for-one shift | 1e-9 K | passes | ✅ |
+| Sensitivity, q': rises ∝ q' (S = 1) | rel. 1e-9 | passes | ✅ |
+| Report generation, full run | — | 6.5–7 s; quick mode about 6 s | info |
+
+Sensitivity coefficients at the reference point:
+
+| Input | S (peak fuel T) | S (peak clad T) | S (T_out) |
+|---|---|---|---|
+| ṁ | −0.043 | −0.565 | −1.010 |
+| q' | 1 | 1 | 1 |
+| h_gap | −0.190 | 0 | 0 |
+| T_in | 1 K/K | 1 K/K | 1 K/K |
+
+The sweep rejects three points as outside the model (estimated outlet ≥ T_sat): ṁ = 0.21 kg/s
+and T_in = 585.15 and 595.15 K.
+
+Artifacts:        `docs/verification_report.md`, `docs/figures/verification/*.png` (committed);
+                  `artifacts/phase-07/report_run.txt` (console log, git-ignored).
+
+Known issues:
+- **The peak fuel temperature does not converge monotonically with N_z.** It is a maximum over
+  cells, so it depends on where the cell faces fall. N_z = 25 and N_z = 50 give the identical
+  value, because both peak cells end at z = 0.52 L and the sine is symmetric. It is reported
+  only. The difference between the default mesh and N_z = 200 is 0.25 K.
+- **The default-mesh discretization error is about 0.4 K** (Richardson estimate for the average
+  fuel T, first order from the upwind coolant value seen by the slices). This is small compared
+  with the temperature rises, but it is not round-off.
+- `ruff format .` also formats Python code blocks inside Markdown. It aligned the comments in the
+  plan's code sample (cosmetic, committed).
+- Still open: preset value verification (Geleta/Imran); CoolProp tested only with a fake module;
+  the reference case raises the wall ≥ T_sat warning.
+
+Deviations from plan:
+- **V6d asserts the average fuel T instead of the peak fuel T.** The peak is not monotone (see
+  Known issues), so asserting it would have failed for a sampling reason, not a solver error. The
+  average fuel T is a smooth integral quantity and converges at order 1.000. The peak is still
+  reported in the table, and the threshold (monotone) is unchanged.
+- **The V1/V2/V9 slice checks use the peak slice of the coupled reference result** (its q''', h
+  and T_b) instead of a separate illustrative h. The existing Phase 03 tests are unchanged.
+- **More check records than planned:** the summary has 25 records, with sub-IDs V2b, V3b, V5a–d,
+  V6a–d, V7a/b, V8b, V9a–c and V10a–d.
+- **New field `ProfileOverlay.analytical_at_x`:** the overlay error panels use exact nodal values.
+  Interpolating the dense curve showed a false 0.004 K error.
+- **PNG size:** 572 kB in total. The sensitivity figure alone is 145 kB; the plan estimated 50–100
+  kB per figure.
+- **Generator fix:** `main()` restores the `radtherm` log level. Without this, the integration
+  test leaked log state into `test_coolprop_fallback`; the fix is a separate commit.
+
+Reviewers:
+- Mulisa T. Chali: `validation/suite.py`, `validation/sensitivity.py`, `tests/verification/test_v6_*`,
+  `docs/verification_report.md` content, theory §7.
+- Siyam S. Buzuneh: `visualization/verification_figures.py`, `docs/figures/verification/`,
+  report layout.
+- Geleta S. Jarso: V1/V2/V9 records and the h_gap sensitivity.
+- Imran N. Abajebal: V3/V10 records and the ṁ/T_in sweeps (rejected points near T_sat).
+- Leul A. Kassahun: `io/verification_report.py`, `scripts/generate_verification_report.py`, the
+  architecture-guard change.
+
+Next phase:       Phase 08 — 2D Engineering Visualization
