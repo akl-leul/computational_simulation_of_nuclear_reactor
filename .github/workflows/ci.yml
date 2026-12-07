@@ -22,6 +22,8 @@ jobs:
       PYVISTA_OFF_SCREEN: "true"
     steps:
       - uses: actions/checkout@v4
+        with:
+          lfs: true
 
       - uses: actions/setup-python@v5
         with:
@@ -38,7 +40,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev]"
+          pip install -e ".[dev,plant]"
 
       - name: Ruff lint
         run: ruff check .
