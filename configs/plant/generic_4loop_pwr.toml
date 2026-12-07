@@ -114,6 +114,62 @@ base_preset = "pwr_reference"
 [protection]
 rod_drop_time_s = 2.0              # all banks fully inserted 2 s after a trip (simplified: linear)
 
+# ---- M3: reactor coolant system and secondary side -------------------------------------------
+# Masses of the lumped nodes are illustrative splits of a ~300 m³ RCS water inventory.
+[rcs]
+upper_plenum_mass_kg = 40000.0     # illustrative
+downcomer_mass_kg = 45000.0        # downcomer + lower plenum — illustrative
+hot_leg_mass_kg = 3000.0           # per loop — illustrative
+sg_primary_mass_kg = 30000.0       # per loop, plena + tubes, split into 2 nodes — illustrative
+cold_leg_mass_kg = 8000.0          # per loop, crossover + pump + cold leg — illustrative
+thermal_expansion_per_K = 3.0e-3   # volumetric β of water near 15.5 MPa, 300 °C — VERIFY
+
+[pumps]
+coastdown_time_constant_s = 12.0   # τ in W = W0/(1 + t/τ) — illustrative
+start_time_s = 20.0                # speed ramp 0 → 1 after a start — illustrative
+natural_circulation_fraction = 0.04  # floor of a stopped loop's flow (simplified) — illustrative
+
+[pressurizer]
+volume_m3 = 51.0                   # 1 800 ft³ class (T&K Vol. I) — VERIFY
+initial_level_fraction = 0.55      # illustrative
+liquid_density_kg_m3 = 594.0       # saturated liquid at 15.5 MPa — VERIFY (steam tables)
+liquid_specific_heat_J_kgK = 8900.0  # saturated liquid at 15.5 MPa — VERIFY (steam tables)
+steam_density_kg_m3 = 101.9        # saturated steam at 15.5 MPa — VERIFY (steam tables)
+latent_heat_J_kg = 0.966e6         # h_fg at 15.5 MPa — VERIFY (steam tables)
+heat_loss_W = 150.0e3              # balanced by the base heater power — illustrative
+max_heater_W = 1.8e6               # illustrative
+max_spray_kg_s = 40.0              # illustrative
+
+[steam_generators]
+full_power_steam_pressure_Pa = 6.9e6   # T_sat = 558.0 K (285 °C) — VERIFY (T&K Vol. I)
+latent_heat_J_kg = 1.51e6          # h_fg near 6.9 MPa — VERIFY (steam tables)
+water_mass_kg = 45000.0            # secondary inventory per SG — illustrative
+water_specific_heat_J_kgK = 5400.0 # illustrative
+metal_heat_capacity_J_K = 1.0e8    # tubes and shell taking part in the transient — illustrative
+nominal_level_fraction = 0.50      # narrow range
+level_span_kg = 20000.0            # water mass change over the narrow range — illustrative
+swell_gain = 0.10                  # level swell per unit step in steam-flow fraction — illustrative
+swell_time_constant_s = 10.0       # illustrative
+no_load_average_temperature_K = 564.75   # 291.6 °C no-load T_avg (T_avg program) — illustrative
+
+[turbine]
+efficiency = 0.337                 # P_e / steam energy above feedwater (~1 150 MWe) — illustrative
+load_ramp_per_min = 5.0            # %/min ramp limit of the load reference — illustrative
+governor_gain_per_s = 0.2          # valve opening rate per unit load error — illustrative
+trip_closing_time_s = 0.3          # stop valves — illustrative
+rotor_coastdown_time_constant_s = 600.0  # illustrative
+
+[feedwater]
+temperature_K = 500.0              # 227 °C final feedwater — VERIFY (T&K Vol. I)
+level_gain_kg_s = 400.0            # kg/s per unit level error — illustrative
+level_integral_kg_s2 = 4.0         # illustrative
+max_flow_fraction = 1.5            # of the full-power flow per SG
+
+[steam_dump]
+opening_pressure_Pa = 7.6e6        # illustrative
+proportional_band_Pa = 0.3e6       # fully open 0.3 MPa above opening — illustrative
+capacity_fraction = 0.40           # of full-power steam flow — illustrative
+
 [runtime]
 time_step_s = 0.02                 # fixed plant physics step (20 ms of plant time)
 trend_interval_s = 1.0

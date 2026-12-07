@@ -31,12 +31,19 @@ __all__ = [
     "CoreThermalConfig",
     "DecayHeatConfig",
     "FeedbackConfig",
+    "FeedwaterConfig",
     "HotChannelConfig",
     "KineticsConfig",
     "PlantConfig",
+    "PressurizerConfig",
     "ProtectionConfig",
+    "PumpConfig",
+    "RcsConfig",
     "RodBank",
     "RuntimeConfig",
+    "SteamDumpConfig",
+    "SteamGeneratorConfig",
+    "TurbineConfig",
     "default_plant_path",
     "load_plant_config",
 ]
@@ -209,6 +216,94 @@ class RuntimeConfig(_Model):
     trend_buffer_s: float = Field(gt=0.0)
 
 
+class RcsConfig(_Model):
+    """Reactor coolant system nodes (M3, eq. P5–P6 extended to the loops).
+
+    Coolant masses of the well-mixed nodes: upper plenum and downcomer (with the lower plenum)
+    are shared; hot leg, SG primary (split into an inlet and an outlet node) and cold leg (with
+    the pump and crossover leg) are per loop. Thermal expansion only drives the pressurizer surge.
+    """
+
+    upper_plenum_mass_kg: float = Field(gt=0.0)
+    downcomer_mass_kg: float = Field(gt=0.0)
+    hot_leg_mass_kg: float = Field(gt=0.0)
+    sg_primary_mass_kg: float = Field(gt=0.0)
+    cold_leg_mass_kg: float = Field(gt=0.0)
+    thermal_expansion_per_K: float = Field(gt=0.0, lt=0.1)
+
+
+class PumpConfig(_Model):
+    """Reactor coolant pumps (eq. P7–P8)."""
+
+    coastdown_time_constant_s: float = Field(gt=0.0)
+    start_time_s: float = Field(gt=0.0)
+    natural_circulation_fraction: float = Field(ge=0.0, lt=0.5)
+
+
+class PressurizerConfig(_Model):
+    """Lumped saturated pressurizer (eq. P9)."""
+
+    volume_m3: float = Field(gt=0.0)
+    initial_level_fraction: float = Field(gt=0.0, lt=1.0)
+    liquid_density_kg_m3: float = Field(gt=0.0)
+    liquid_specific_heat_J_kgK: float = Field(gt=0.0)
+    steam_density_kg_m3: float = Field(gt=0.0)
+    latent_heat_J_kg: float = Field(gt=0.0)
+    heat_loss_W: float = Field(ge=0.0)
+    max_heater_W: float = Field(gt=0.0)
+    max_spray_kg_s: float = Field(gt=0.0)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.heat_loss_W > self.max_heater_W:
+            raise ValueError("the heaters must be able to cover the heat loss")
+        if self.steam_density_kg_m3 >= self.liquid_density_kg_m3:
+            raise ValueError("the steam must be lighter than the liquid")
+        return self
+
+
+class SteamGeneratorConfig(_Model):
+    """U-tube steam generators: lumped saturated secondary (eq. P10), one per loop."""
+
+    full_power_steam_pressure_Pa: float = Field(gt=0.0)
+    latent_heat_J_kg: float = Field(gt=0.0)
+    water_mass_kg: float = Field(gt=0.0)
+    water_specific_heat_J_kgK: float = Field(gt=0.0)
+    metal_heat_capacity_J_K: float = Field(ge=0.0)
+    nominal_level_fraction: float = Field(gt=0.0, lt=1.0)
+    level_span_kg: float = Field(gt=0.0)
+    swell_gain: float = Field(ge=0.0)
+    swell_time_constant_s: float = Field(gt=0.0)
+    no_load_average_temperature_K: float = Field(gt=0.0)
+
+
+class TurbineConfig(_Model):
+    """Turbine-generator and condenser (eq. P11–P12)."""
+
+    efficiency: float = Field(gt=0.0, lt=1.0)
+    load_ramp_per_min: float = Field(gt=0.0)
+    governor_gain_per_s: float = Field(gt=0.0)
+    trip_closing_time_s: float = Field(gt=0.0)
+    rotor_coastdown_time_constant_s: float = Field(gt=0.0)
+
+
+class FeedwaterConfig(_Model):
+    """Feedwater: temperature and the PI level controller (one per SG)."""
+
+    temperature_K: float = Field(gt=0.0)
+    level_gain_kg_s: float = Field(ge=0.0)
+    level_integral_kg_s2: float = Field(ge=0.0)
+    max_flow_fraction: float = Field(gt=1.0)
+
+
+class SteamDumpConfig(_Model):
+    """Steam dump / relief: proportional above an opening pressure (removes decay heat)."""
+
+    opening_pressure_Pa: float = Field(gt=0.0)
+    proportional_band_Pa: float = Field(gt=0.0)
+    capacity_fraction: float = Field(gt=0.0, le=1.0)
+
+
 class PlantConfig(_Model):
     """The whole plant."""
 
@@ -227,6 +322,13 @@ class PlantConfig(_Model):
     hot_channel: HotChannelConfig
     protection: ProtectionConfig
     runtime: RuntimeConfig
+    rcs: RcsConfig
+    pumps: PumpConfig
+    pressurizer: PressurizerConfig
+    steam_generators: SteamGeneratorConfig
+    turbine: TurbineConfig
+    feedwater: FeedwaterConfig
+    steam_dump: SteamDumpConfig
 
     @model_validator(mode="after")
     def _check_plant(self) -> Self:
@@ -249,6 +351,19 @@ class PlantConfig(_Model):
             problems.append("rod bank names must be unique")
         if self.runtime.time_step_s > self.hot_channel.chunk_s:
             problems.append("the hot-rod chunk must be at least one plant time step")
+        sg = self.steam_generators
+        t_s = saturation_temperature_K(sg.full_power_steam_pressure_Pa)
+        if t_s >= self.cold_leg_temperature_K:
+            problems.append(
+                f"full-power steam temperature T_sat = {t_s:.2f} K must be below the cold leg"
+            )
+        if self.feedwater.temperature_K >= t_s:
+            problems.append("the feedwater must be subcooled at the full-power steam pressure")
+        t_avg_100 = 0.5 * (self.cold_leg_temperature_K + self.vessel_outlet_temperature_K())
+        if not sg.no_load_average_temperature_K < t_avg_100:
+            problems.append("the no-load T_avg must be below the full-power T_avg")
+        if self.steam_dump.opening_pressure_Pa <= sg.full_power_steam_pressure_Pa:
+            problems.append("the steam dump must open above the full-power steam pressure")
         if problems:
             raise ValueError("\n".join(problems))
         return self
@@ -275,6 +390,17 @@ class PlantConfig(_Model):
         return self.cold_leg_temperature_K + self.core.thermal_power_W / (
             self.total_rcs_flow_kg_s * self.coolant.specific_heat_J_kgK
         )
+
+    @property
+    def loop_flow_kg_s(self) -> float:
+        """Nominal flow of one loop."""
+        return self.total_rcs_flow_kg_s / self.loops
+
+    def average_temperature_program_K(self, load_fraction: float) -> float:
+        """T_avg,ref: linear from the no-load value to the full-power loop average."""
+        t_100 = 0.5 * (self.cold_leg_temperature_K + self.vessel_outlet_temperature_K())
+        t_0 = self.steam_generators.no_load_average_temperature_K
+        return t_0 + load_fraction * (t_100 - t_0)
 
     @property
     def fuel_heat_capacity_J_K(self) -> float:
