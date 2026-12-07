@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 13 — Hardening & Polish
-**Current step:** REPORT (awaiting `APPROVED`)
+**Current phase:** Phase 14 — Packaging, Docs & Release v1.0.0
+**Current step:** PLAN (awaiting `GO`)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -22,7 +22,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
-| 13 | Hardening & Polish | 🟡 ready for review | [phase-13-hardening.md](phases/phase-13-hardening.md) |
+| 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
 ## Decisions log
@@ -114,6 +114,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   are handled and reported); dark theme for the Qt chrome only; speedups only with identical
   results; settings in an INI file in the user config folder; Q6 (schematic labels) and Q7
   (worker-thread coverage hook) included.
+- 2026-12-07 — Phase 13 `APPROVED` with its deviations (stress harness in `tests/stress/`;
+  100-draw short stress test; Ctrl+R on a Simulation-menu action; session restored on start;
+  schematic pipe moved left) and known issues (17 s results-folder export of a long transient
+  on the GUI thread; no speedups made); merged into local `main` (`--no-ff`), tagged
+  `phase-13`. Not pushed.
 
 ## Phase reports
 
@@ -1405,7 +1410,7 @@ Deviations from plan:
 
 Next phase:       Phase 13 — Hardening & Polish
 
-## Phase 13 — Hardening & Polish — READY FOR REVIEW
+## Phase 13 — Hardening & Polish — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - **Error reports (exit 1).** `services/errors.py` turns any exception into an `ErrorReport` (title, summary, details, hints, traceback). Each `RadthermError` subclass gets its own title and hints; `ConfigError` lists every problem; `ConvergenceError` shows the iterations, residual and tolerance. `interface/error_dialog.py` is a non-modal dialog with *Show details* and *Open log folder*. Run, export, open-case, preset and MP4 failures and the excepthook all use it, and the worker sends the report object.

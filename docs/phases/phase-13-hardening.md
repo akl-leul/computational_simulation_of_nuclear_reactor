@@ -1,6 +1,6 @@
 # Phase 13 — Hardening & Polish
 
-**Status:** 🟡 READY FOR REVIEW (plan approved 2026-12-07 with the proposed defaults; Q6 and Q7 included)
+**Status:** ✅ APPROVED 2026-12-07, merged and tagged `phase-13`
 **Branch (on GO):** `phase/13-hardening`
 **Owner (review):** Leul A. Kassahun (error reports, settings, theme, shortcuts, log viewer,
 profiling) · Mulisa T. Chali (stress run, its strategies and checks) · Siyam S. Buzuneh (dark
