@@ -1,6 +1,6 @@
 # Phase 02 — Heat Generation
 
-**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q4)
+**Status:** ✅ APPROVED 2026-12-07 — merged to `main`, tag `phase-02` (plan approved 2026-12-07 with default answers to Q1–Q4)
 **Branch (on GO):** `phase/02-heat-generation`
 **Owner (review):** Geleta S. Jarso (physics) · Mulisa T. Chali (tests / numerics)
 **Date:** 2026-12-07

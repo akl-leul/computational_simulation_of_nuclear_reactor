@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 02 — Heat Generation
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding)
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -11,8 +11,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 |---|---|---|---|
 | 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
-| 02 | Heat Generation | 🟡 READY FOR REVIEW | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
-| 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ⏳ | — |
+| 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
+| 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | 🔄 PLAN | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
 | 06 | Transient Solver | ⏳ | — |
@@ -40,6 +40,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   Open action: Geleta/Imran to verify preset values and add exact sources.
 - 2026-12-07 — Phase 02 plan `GO` with defaults: λ per end (L_e = L + 2λ); G = 0 means no decay
   heat (documented, out of scope); radially uniform q'''; right-continuous power step.
+- 2026-12-07 — Repo incident: external `git branch -M main` + push to `origin`
+  (github.com/akl-leul/computational_simulation_of_nuclear_reactor) at `c1858f4`; repaired locally
+  (see Phase 02 report). Policy unchanged: Claude does not push unless asked.
+- 2026-12-07 — Phase 02 `APPROVED`; merged `phase/02-heat-generation` into local `main` (`--no-ff`),
+  tagged `phase-02`. Not pushed.
 
 ## Phase reports
 
@@ -196,7 +201,7 @@ Reviewers:
 
 Next phase:       Phase 02 — Heat Generation
 
-## Phase 02 — Heat Generation — READY FOR REVIEW
+## Phase 02 — Heat Generation — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - Branch `phase/02-heat-generation` (6 commits on top of `main` = `origin/main` @ `c1858f4`).
