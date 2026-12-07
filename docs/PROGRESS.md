@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 07 — Verification Suite & Auto Report
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -16,7 +16,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
-| 07 | Verification Suite & Auto Report | 🔄 PLAN | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
+| 07 | Verification Suite & Auto Report | 🔄 EXECUTE | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
 | 10 | Realistic 3D Scene | ⏳ | — |
@@ -65,6 +65,10 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   (`completed=False`, no new exception); cached `splu`; new TransientResult fields; transient
   CLI/export now; lagged coolant capacity.
 - 2026-12-07 — Phase 06 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-06`. Not pushed.
+- 2026-12-07 — Phase 07 plan `GO` with defaults: fuel V6 reported as exact (clad gives the
+  conduction order); coupled mesh study reported, monotone convergence asserted only; figures
+  committed under `docs/figures/verification/`; `validation` guarded as core; sensitivity ±30 %
+  (ṁ, q', h_gap) and ±30 K (T_in); existing V-tests kept unchanged; no CLI command this phase.
 
 ## Phase reports
 
