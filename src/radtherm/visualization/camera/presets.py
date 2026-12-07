@@ -38,7 +38,7 @@ ISOMETRIC_DIRECTION = (1.0, -1.0, 0.8)
 SIDE_DIRECTION = (0.0, -1.0, 0.0)
 GAP_VIEW_DIRECTION = (0.35, -1.0, 0.25)
 """Camera direction for the gap close-up: from the removed quarter onto the θ = 0 cut face."""
-GAP_FRAME_FACTOR = 2.5
+GAP_FRAME_FACTOR = 4.0
 """The gap close-up frames this many times the clad outer radius (pellet rim, gap, clad)."""
 
 

@@ -530,6 +530,7 @@ class ChannelScene:
         self._scalar_bars: list[str] = []
         self._live: list[tuple[pv.DataSet, str]] = []
         self._labels: dict[str, list[str]] = {}
+        self._meshes: dict[str, pv.DataSet] = {}
         self.geometry: ChannelGeometry | None = None
         self.assembly_context: AssemblyContext | None = None
         self._rebuild()
@@ -674,6 +675,7 @@ class ChannelScene:
 
     def _add(self, name: str, mesh: pv.DataSet, **kwargs: Any) -> Any:
         actor = self.plotter.add_mesh(mesh, name=name, reset_camera=False, **kwargs)
+        self._meshes[name] = mesh
         if name not in self._actors:
             self._actors.append(name)
         return actor
@@ -690,6 +692,7 @@ class ChannelScene:
         self._scalar_bars = []
         self._live = []
         self._labels = {}
+        self._meshes = {}
 
     def _rebuild(self) -> None:
         self._clear()
@@ -958,6 +961,7 @@ class ChannelScene:
         if "slice" in self._actors:
             self.plotter.remove_actor("slice", reset_camera=False, render=False)
             self._actors.remove("slice")
+            self._meshes.pop("slice", None)
         if self.slice_z_m is None or self.geometry is None:
             return
         g = self.geometry
@@ -982,9 +986,15 @@ class ChannelScene:
 
     def slice_mesh(self) -> pv.DataSet | None:
         """The current slice mesh (None when no slice is shown)."""
-        if "slice" not in self._actors:
-            return None
-        return cast(pv.DataSet, self.plotter.actors["slice"].mapper.dataset)
+        return self._meshes.get("slice")
+
+    def mesh(self, name: str) -> pv.DataSet:
+        """The mesh shown by actor ``name`` (the scene's own object, updated in place).
+
+        Raises:
+            KeyError: If no such actor is shown.
+        """
+        return self._meshes[name]
 
     def _draw_texts(self) -> None:
         color = self.theme.line if self.blueprint else TEXT_COLOR

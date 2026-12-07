@@ -37,9 +37,9 @@ MIN_GL_VERSION = (3, 2)
 """Below this OpenGL version the scene is rendered at LOW."""
 SOFTWARE_RENDERERS = ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "software rasterizer")
 SSAO_RADIUS_FRACTION = 0.02
+"""SSAO sampling radius as a fraction of the scene's bounding-box diagonal."""
 SSAO_BIAS_FRACTION = 0.0005
 """SSAO depth bias relative to the scene diagonal (VTK's absolute default is far too big)."""
-"""SSAO sampling radius as a fraction of the scene's bounding-box diagonal."""
 
 
 class QualityLevel(StrEnum):

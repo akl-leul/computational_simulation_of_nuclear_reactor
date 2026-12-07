@@ -88,7 +88,7 @@ def three_point_lights(bounds: Sequence[float]) -> list[pv.Light]:
     centre = np.array([(b[0] + b[1]) / 2.0, (b[2] + b[3]) / 2.0, (b[4] + b[5]) / 2.0])
     diagonal = float(np.linalg.norm(b[1::2] - b[0::2])) or 1.0
     lights: list[pv.Light] = []
-    for name, (direction, intensity) in LIGHT_RIG.items():
+    for direction, intensity in LIGHT_RIG.values():
         d = np.asarray(direction, dtype=float)
         position = centre + d / np.linalg.norm(d) * LIGHT_DISTANCE_DIAGONALS * diagonal
         light = pv.Light(
@@ -99,5 +99,4 @@ def three_point_lights(bounds: Sequence[float]) -> list[pv.Light]:
         )
         light.positional = False
         lights.append(light)
-        del name
     return lights
