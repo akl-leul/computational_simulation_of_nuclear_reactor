@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 13 — Hardening & Polish
-**Current step:** PLAN
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -22,7 +22,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
-| 13 | Hardening & Polish | 🔄 PLAN | [phase-13-hardening.md](phases/phase-13-hardening.md) |
+| 13 | Hardening & Polish | 🔄 EXECUTE | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
 ## Decisions log
@@ -109,6 +109,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   scenes; static fallback about 23 fps; added °C / K menu and forced light Fusion palette;
   placeholder GUI test replaced); merged into local `main` (`--no-ff`), tagged `phase-12`.
   Not pushed.
+- 2026-12-07 — Phase 13 plan `GO` with the proposed defaults: 30-minute stress run as a script,
+  short version in the suite; "valid" = passes validation (rejections and convergence failures
+  are handled and reported); dark theme for the Qt chrome only; speedups only with identical
+  results; settings in an INI file in the user config folder; Q6 (schematic labels) and Q7
+  (worker-thread coverage hook) included.
 
 ## Phase reports
 
