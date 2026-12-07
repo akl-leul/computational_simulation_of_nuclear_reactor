@@ -146,7 +146,7 @@ add plotting code here.
 ## Report — Phase 02 — Heat Generation — READY FOR REVIEW
 
 Delivered:
-- Branch `phase/02-heat-generation` (1 commits on top of `main`).
+- Branch `phase/02-heat-generation` (6 commits on top of `main` = `origin/main` @ `c1858f4`).
 - `src/radtherm/physics/heat_generation.py` (equations 1–2):
   - `axial_shape`: F(z) for sine, uniform and chopped cosine (λ per end, L_e = L + 2λ), unit average.
   - `axial_shape_cell_average`: exact finite-volume cell averages from the closed-form integral.
@@ -184,11 +184,26 @@ Artifacts:        none (no plots in Phase 02; profile plots come in Phase 08)
 
 Known issues:
 - None in the delivered code.
+- **Repository incident during this phase (outside this session):** a commit "first commit"
+  (`c1858f4`, README.md only) was made on `phase/02-heat-generation`. The branch was then renamed
+  to `main` (`git branch -M main`, which replaced the old local `main`), and `origin`
+  (GitHub) was added and pushed. My Phase 02 commits therefore landed on `main` locally.
+  **Repair (local only, nothing pushed, no remote history changed):** recreated
+  `phase/02-heat-generation` at the Phase 02 work and reset local `main` to `origin/main`
+  (`c1858f4`). The pushed `c1858f4` contains everything up to the Phase 01 merge, the Phase 02
+  plan, and the README change. Tags `phase-00` and `phase-01` exist only locally; they are not
+  on GitHub.
+- The pushed README.md (`c1858f4`) has a UTF-16 line appended (PowerShell 5.1 `>>`), so git and
+  GitHub treat it as binary. It is fixed on this branch. GitHub keeps the broken version until
+  this phase is merged and pushed.
 - Still open from Phase 01: preset values and sources need Geleta/Imran's verification.
-- CI has never run (no remote), so the new CI gate step is only checked as valid YAML. The same
-  command passes locally.
+- CI: a GitHub remote now exists, and the push of `c1858f4` should have triggered `ci.yml` (Phase 01
+  version, without the new gate). I cannot see Actions results here (no `gh` CLI). The new gate
+  step is only checked as valid YAML. The same command passes locally.
 
 Deviations from plan:
+- Extra commit `fix(docs): repair README.md corrupted by a UTF-16 append` (outside the plan,
+  needed because of the incident above).
 - The plan estimated the centre-sampling power error at "≈ 3 × 10⁻⁴". The measured value is
   1.65 × 10⁻⁴. The design conclusion is unchanged.
 - The core coverage gate command was also added to `README.md` (besides `CLAUDE.md` and
