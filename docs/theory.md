@@ -230,3 +230,56 @@ appears for the reference case.
 - Axial conduction in the solids is neglected (1.5D): slices couple only through the coolant.
 - Single-phase liquid only. A wall temperature above T_sat is reported, not modelled.
 - Properties are evaluated at the system (inlet-plenum) pressure.
+
+## 6. Transient solver (equations 3, 5, 7, 12) — Phase 06
+
+### 6.1 Discretization (backward Euler)
+
+Each axial slice i has N_f fuel nodes, then N_c cladding nodes, then its coolant cell, so the
+system has N_z (N_f + N_c + 1) unknowns. Every step solves one sparse linear system. Equations are
+per unit length:
+
+    solids:  ρc V_j (T_j^{n+1} − T_j^n)/Δt + Σ G (T_j − T_nb) + [outer] 2π r_co h (T_co − T_b,i)
+             = q'''_i(t^{n+1}) V_j [fuel]
+    coolant: ρ A c_p (T_b,i^{n+1} − T_b,i^n)/Δt + ṁ c_p (T_b,i − T_b,i−1)/Δz
+             = 2π r_co h (T_co,i − T_b,i),       T_b,0 = T_in(t^{n+1})
+
+All spatial terms are taken at t^{n+1}.
+- **Heat capacities:** they are lumped on the radial control volumes (the gap has none).
+- **Steady limit:** without the time derivatives, the operators are exactly those of Phases 03
+  and 05. The converged steady state is therefore a fixed point of the time stepping (V8).
+- **Linear solve:** an LU factorization (`splu`) is reused while Δt, ṁ, h and the properties are
+  unchanged. With constant properties, one factorization serves a whole run segment.
+
+### 6.2 Lagging and boundary data
+
+- Coolant properties, and therefore h, are evaluated at T_b^n (lagged by one step).
+- The power factor G, ṁ and T_in are evaluated at t^{n+1}. Steps in them are right-continuous.
+- Event times and the end time are inserted into the step grid.
+- The initial condition is the steady state at nominal conditions, so an event at t = 0 acts from
+  the first step.
+
+### 6.3 Energy conservation (V5)
+
+Sum all discrete equations, weighted by Δz. The conduction links and the wall-coolant exchange
+cancel, leaving exactly:
+
+    Q_gen(t^{n+1}) = Σ ṁ c_p,i (T_b,i − T_b,i−1) + dU/dt
+
+So the per-step balance holds to round-off, about 10⁻¹³ in practice.
+
+### 6.4 Accuracy and cost
+
+- **Accuracy:** backward Euler is unconditionally stable and first order in time. The observed
+  order (V7) is 0.95–1.04 for Δt = 0.2 → 0.025 s. At Δt = 0.4 s the response to a step at t = 0
+  is still pre-asymptotic (order ≈ 0.83–0.92), because Δt is then about half the coolant transit
+  time L/u ≈ 0.78 s.
+- **Time scales:** the fuel thermal time constant is about 5 s.
+- **Cost:** a 100 s run at Δt = 0.1 s (1 000 steps, 1 950 unknowns) takes about 1 s.
+
+### 6.5 Assumptions
+
+The Phase 05 assumptions also apply. In addition:
+- the coolant heat capacity ρ A c_p is lagged;
+- the coolant is incompressible, so there is no momentum transient (ṁ(t) is imposed);
+- the steady pressure-drop correlations are applied at each step.
