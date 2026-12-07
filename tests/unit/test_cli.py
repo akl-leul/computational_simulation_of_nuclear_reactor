@@ -4,7 +4,7 @@ import sys
 import pytest
 
 from radtherm import __version__
-from radtherm.cli import EXIT_NOT_IMPLEMENTED, EXIT_OK, main
+from radtherm.cli import EXIT_OK, main
 
 
 def test_module_version() -> None:
@@ -23,7 +23,8 @@ def test_no_command_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert "usage: radtherm" in capsys.readouterr().out
 
 
-def test_gui_placeholder() -> None:
-    from radtherm.app import main as gui_main
-
-    assert gui_main() == EXIT_NOT_IMPLEMENTED
+def test_app_module_imports_no_qt_at_import_time() -> None:
+    """The CLI may import radtherm.app cheaply: Qt loads only when the GUI starts."""
+    code = "import sys, radtherm.app; print('PySide6' in sys.modules)"
+    proc = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
+    assert proc.stdout.strip() == "False"

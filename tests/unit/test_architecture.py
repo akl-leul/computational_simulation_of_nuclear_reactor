@@ -24,6 +24,10 @@ CORE_FORBIDDEN = (
     "radtherm.services",
 )
 VIS_FORBIDDEN = ("PySide6", "pyvistaqt", "radtherm.interface")
+INTERFACE_FORBIDDEN = tuple(
+    f"radtherm.{pkg}" for pkg in ("config", "domain", "physics", "solver", "validation", "io")
+)
+"""ADR-0001: the GUI reaches the core only through radtherm.services (utils is shared)."""
 
 
 def _imports(path: Path) -> list[str]:
@@ -54,6 +58,10 @@ def test_core_has_no_gui_imports(package: str) -> None:
 
 def test_visualization_has_no_qt() -> None:
     assert _violations("visualization", VIS_FORBIDDEN) == []
+
+
+def test_interface_talks_to_core_only_via_services() -> None:
+    assert _violations("interface", INTERFACE_FORBIDDEN) == []
 
 
 def test_guard_detects_violation(tmp_path: Path) -> None:

@@ -68,3 +68,22 @@ def render_plotter() -> Iterator[object]:
     plotter = pv.Plotter(off_screen=True, window_size=[320, 240])
     yield plotter
     plotter.close()
+
+
+@pytest.fixture
+def require_gl() -> None:
+    """Skip (with the reason) when no off-screen OpenGL context is available."""
+    global _GL_STATUS
+    if _GL_STATUS is None:
+        _GL_STATUS = _probe_gl()
+    if _GL_STATUS:
+        pytest.skip(_GL_STATUS)
+
+
+from tests.service_results import (  # noqa: E402  (after the headless env defaults)
+    reference_case,
+    steady_result,
+    transient_result,
+)
+
+__all__ = ["reference_case", "require_gl", "steady_result", "transient_result"]
