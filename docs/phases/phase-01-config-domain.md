@@ -1,6 +1,6 @@
 # Phase 01 — Configuration & Domain Model
 
-**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q6)
+**Status:** ✅ APPROVED 2026-12-07 — merged to `main`, tag `phase-01` (plan approved 2026-12-07 with default answers to Q1–Q6)
 **Branch (on GO):** `phase/01-config-domain`
 **Owner (review):** Leul A. Kassahun (config, loader) · Geleta S. Jarso (fuel/clad/gap values) ·
 Imran N. Abajebal (coolant values, saturation, roughness) · Mulisa T. Chali (numerics, domain arrays)

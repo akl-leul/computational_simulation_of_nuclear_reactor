@@ -2,16 +2,16 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 01 — Configuration & Domain Model
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 02 — Heat Generation
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
 | Phase | Name | Status | Plan |
 |---|---|---|---|
 | 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
-| 01 | Configuration & Domain Model | 🟡 READY FOR REVIEW | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
-| 02 | Heat Generation | ⏳ | — |
+| 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
+| 02 | Heat Generation | 🔄 PLAN | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ⏳ | — |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
@@ -36,6 +36,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   `physics/saturation.py`; reject cases whose outlet estimate reaches T_sat, WARNING below 5 K
   margin (wall-above-T_sat surfaced as a results warning in Phase 05); minimum mass flow 0.01 kg/s;
   TOML in SI with unit-suffixed keys (temperatures in K); roughness default 1.5 µm pending review.
+- 2026-12-07 — Phase 01 `APPROVED`; merged `phase/01-config-domain` into `main` (`--no-ff`), tagged `phase-01`.
+  Open action: Geleta/Imran to verify preset values and add exact sources.
 
 ## Phase reports
 
@@ -100,7 +102,7 @@ Reviewers:
 
 Next phase:       Phase 01 — Configuration & Domain Model
 
-## Phase 01 — Configuration & Domain Model — READY FOR REVIEW
+## Phase 01 — Configuration & Domain Model — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - Branch `phase/01-config-domain` (7 commits on top of `main`).
