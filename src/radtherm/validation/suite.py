@@ -251,7 +251,11 @@ def _study(
 
 @dataclass(frozen=True)
 class ProfileOverlay:
-    """Numerical vs analytical profile for an overlay figure (``analytical`` may be None)."""
+    """Numerical vs analytical profile for an overlay figure (``analytical`` may be None).
+
+    ``analytical`` is sampled at ``analytical_x`` (a dense grid for a smooth curve);
+    ``analytical_at_x`` is the exact value at the numerical points ``x`` (for the error panel).
+    """
 
     name: str
     x: FloatArray
@@ -261,6 +265,7 @@ class ProfileOverlay:
     y_label: str
     title: str
     analytical_x: FloatArray | None = None
+    analytical_at_x: FloatArray | None = None
 
 
 @dataclass(frozen=True)
@@ -414,6 +419,7 @@ def check_v1_v2_radial(
             "T (K)",
             "V1 — fuel temperature at the peak slice",
             r_dense_f,
+            exact_f,
         ),
         ProfileOverlay(
             "v2_clad_profile",
@@ -424,6 +430,7 @@ def check_v1_v2_radial(
             "T (K)",
             "V2 — cladding temperature at the peak slice",
             r_dense_c,
+            exact_c,
         ),
     ]
     return checks, overlays
@@ -479,6 +486,7 @@ def check_v3_coolant(res: SteadyResult) -> tuple[list[CheckResult], list[Profile
         "T_b (K)",
         "V3 — coolant bulk temperature (faces) vs analytical",
         z_dense,
+        faces,
     )
     return checks, [overlay]
 
@@ -626,7 +634,7 @@ def check_v6_mesh_refinement(
         zc_peak.append(r.summary.max_fuel_temperature_K)
     coupled_z = _study(
         "v6_coupled_axial",
-        "average fuel T (K)",
+        "coupled: average fuel T vs N_z (K)",
         "Δz (m)",
         zc_h,
         zc_avg,
@@ -636,7 +644,7 @@ def check_v6_mesh_refinement(
     )
     coupled_peak = _study(
         "v6_coupled_axial_peak",
-        "peak fuel T (K)",
+        "coupled: peak fuel T vs N_z (K)",
         "Δz (m)",
         zc_h,
         zc_peak,
@@ -651,7 +659,7 @@ def check_v6_mesh_refinement(
         fc_v.append(r.summary.max_fuel_temperature_K)
     coupled_f = _study(
         "v6_coupled_radial",
-        "peak fuel T (K)",
+        "coupled: peak fuel T vs N_f (K)",
         "Δr (m)",
         fc_h,
         fc_v,
