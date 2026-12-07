@@ -69,9 +69,7 @@ class FrozenModel(BaseModel):
             problems = format_validation_error(exc)
             origin = f" in {source}" if source else ""
             header = f"Invalid {cls.__name__} configuration{origin} ({len(problems)} problem(s)):"
-            raise ConfigError(
-                "\n  - ".join([header, *problems]), problems=problems
-            ) from exc
+            raise ConfigError("\n  - ".join([header, *problems]), problems=problems) from exc
 
     def replace(self, **changes: Any) -> Self:
         """Return a re-validated copy with top-level fields replaced.

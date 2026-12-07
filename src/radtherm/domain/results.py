@@ -42,9 +42,7 @@ class ConvergenceHistory:
 
     def __post_init__(self) -> None:
         size = int(np.size(self.residuals_K))
-        set_frozen_attr(
-            self, "residuals_K", freeze_array("residuals_K", self.residuals_K, (size,))
-        )
+        set_frozen_attr(self, "residuals_K", freeze_array("residuals_K", self.residuals_K, (size,)))
 
     @property
     def iterations(self) -> int:
@@ -113,7 +111,12 @@ class SteadyResult:
         if self.field.mesh is not self.mesh:
             raise ValueError("field.mesh must be the result's mesh")
         nz = self.mesh.n_axial
-        for name in ("heat_transfer_coefficient_W_m2K", "heat_flux_W_m2", "velocity_m_s", "reynolds"):
+        for name in (
+            "heat_transfer_coefficient_W_m2K",
+            "heat_flux_W_m2",
+            "velocity_m_s",
+            "reynolds",
+        ):
             set_frozen_attr(self, name, freeze_array(name, getattr(self, name), (nz,)))
         set_frozen_attr(
             self, "pressure_Pa", freeze_array("pressure_Pa", self.pressure_Pa, (nz + 1,))

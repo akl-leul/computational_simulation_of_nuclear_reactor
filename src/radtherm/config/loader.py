@@ -108,7 +108,5 @@ def load_preset(name: str, directory: Path | None = None) -> RadthermCase:
     folder = directory if directory is not None else presets_dir()
     available = list_presets(folder)
     if name not in available:
-        raise ConfigError(
-            f"Unknown preset '{name}'. Available: {', '.join(available) or '(none)'}"
-        )
+        raise ConfigError(f"Unknown preset '{name}'. Available: {', '.join(available) or '(none)'}")
     return load_case(folder / f"{name}{PRESET_SUFFIX}")

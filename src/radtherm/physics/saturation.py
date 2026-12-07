@@ -68,10 +68,10 @@ def saturation_temperature_K(pressure_Pa: float) -> float:
             f"Pressure {pressure_Pa:.6g} Pa is outside the IAPWS-IF97 saturation range "
             f"[{TRIPLE_POINT_PRESSURE_PA} Pa, {CRITICAL_PRESSURE_PA:.6g} Pa]."
         )
-    beta = (pressure_Pa / _REFERENCE_PRESSURE_PA) ** 0.25
+    beta = math.sqrt(math.sqrt(pressure_Pa / _REFERENCE_PRESSURE_PA))  # (p/p*)^(1/4)
     e = beta * beta + _N3 * beta + _N6
     f = _N1 * beta * beta + _N4 * beta + _N7
     g = _N2 * beta * beta + _N5 * beta + _N8
     d = 2.0 * g / (-f - math.sqrt(f * f - 4.0 * e * g))
-    theta = (_N10 + d - math.sqrt((_N10 + d) ** 2 - 4.0 * (_N9 + _N10 * d))) / 2.0
+    theta = (_N10 + d - math.sqrt((_N10 + d) * (_N10 + d) - 4.0 * (_N9 + _N10 * d))) / 2.0
     return theta * _REFERENCE_TEMPERATURE_K

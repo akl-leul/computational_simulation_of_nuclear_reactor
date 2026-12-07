@@ -5,6 +5,7 @@ Owner: Leul A. Kassahun.
 
 from __future__ import annotations
 
+import itertools
 from typing import Literal, Self
 
 from pydantic import Field, computed_field, field_validator, model_validator
@@ -70,7 +71,7 @@ class LocalLosses(FrozenModel):
                 f"spacer_grid_positions_m has {len(positions)} entries but spacer_grid_count "
                 f"is {self.spacer_grid_count}"
             )
-        if any(b <= a for a, b in zip(positions, positions[1:], strict=False)):
+        if any(b <= a for a, b in itertools.pairwise(positions)):
             raise ValueError("spacer_grid_positions_m must be strictly ascending")
         return self
 

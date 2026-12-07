@@ -62,3 +62,20 @@ def test_guard_detects_violation(tmp_path: Path) -> None:
         "from PySide6.QtWidgets import QWidget\nimport pyvista as pv\n", encoding="utf-8"
     )
     assert _imports(bad) == ["PySide6.QtWidgets", "pyvista"]
+
+
+def test_saturation_is_leaf() -> None:
+    """physics/saturation.py may only import radtherm.utils (config imports it; ADR-0001)."""
+    names = _imports(PKG / "physics" / "saturation.py")
+    internal = [n for n in names if n.startswith("radtherm")]
+    assert all(n.startswith("radtherm.utils") for n in internal), internal
+
+
+def test_config_imports_only_leaf_physics() -> None:
+    """config may import radtherm.physics.saturation but no other physics module."""
+    bad = []
+    for path in sorted((PKG / "config").rglob("*.py")):
+        for name in _imports(path):
+            if name.startswith("radtherm.physics") and name != "radtherm.physics.saturation":
+                bad.append(f"{path.name} imports {name}")
+    assert bad == []
