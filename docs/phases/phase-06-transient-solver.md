@@ -1,6 +1,6 @@
 # Phase 06 — Transient Solver
 
-**Status:** PLAN — awaiting `GO`
+**Status:** EXECUTE (plan approved 2026-12-07 with default answers to Q1–Q7)
 **Branch (on GO):** `phase/06-transient-solver`
 **Owner (review):** Mulisa T. Chali (solver, verification) · Imran N. Abajebal
 (`physics/boundary_conditions.py`) · Leul A. Kassahun (service, CLI, export, progress/cancel API)

@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 06 — Transient Solver
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -15,7 +15,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
-| 06 | Transient Solver | 🔄 PLAN | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
+| 06 | Transient Solver | 🔄 EXECUTE | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
@@ -60,6 +60,10 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   fields as arrays; T_b ≥ T_sat error, T_w ≥ T_sat warning; CSV/JSON layout + thin
   SimulationService + `--preset`; runtime test < 1 s; relax T_b only, residual over all fields.
 - 2026-12-07 — Phase 05 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-05`. Not pushed.
+- 2026-12-07 — Phase 06 plan `GO` with defaults: nominal steady IC (events at t = 0 act from the
+  first step); events inserted into the step grid; cancel returns a partial result
+  (`completed=False`, no new exception); cached `splu`; new TransientResult fields; transient
+  CLI/export now; lagged coolant capacity.
 
 ## Phase reports
 
