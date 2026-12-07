@@ -54,6 +54,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Phase 04 plan `GO` with defaults: linear Nu/f blends in transition; system pressure
   at inlet plenum; even spacer-grid placement; laminar Nu = 4.36 (branch unreachable at min flow);
   `physics/hydraulics.py`; physics returns reports, solver logs once per run.
+- 2026-12-07 — Phase 04 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-04`. Not pushed.
 
 ## Phase reports
 
