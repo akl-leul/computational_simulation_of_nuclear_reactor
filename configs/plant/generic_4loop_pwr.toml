@@ -1,0 +1,120 @@
+# RADTHERM v2.0 Power Plant add-on: generic 4-loop PWR (educational, lumped-parameter model).
+# SI units; temperatures in K (°C in comments).
+#
+# Generic educational PWR — simplified model — not for operator training or safety analysis.
+# Not any real plant: the values are typical of the Westinghouse-type 4-loop design as found in
+# textbooks (N. E. Todreas & M. S. Kazimi, "Nuclear Systems, Vol. I", reference-plant tables;
+# J. R. Lamarsh & A. J. Baratta, "Introduction to Nuclear Engineering", kinetics tables).
+# ⚠ VERIFICATION PENDING: every "source" below must be checked against the cited book (table and
+#   page) by Geleta S. Jarso (core, kinetics, decay heat) and Imran N. Abajebal (RCS, secondary).
+#   Values marked "illustrative" are teaching values chosen to give realistic behaviour, not data.
+
+name = "Generic 4-loop PWR"
+pressure_Pa = 15.5e6               # 15.5 MPa = pwr_reference (T&K Vol. I) — VERIFY
+cold_leg_temperature_K = 565.15    # 292 °C = pwr_reference T_in (T&K Vol. I) — VERIFY
+total_rcs_flow_kg_s = 17400.0      # 4 × 4 350 kg/s (T&K Vol. I, 4-loop plant) — VERIFY
+loops = 4
+
+[core]
+thermal_power_W = 3.411e9          # 3 411 MWt (T&K Vol. I, 4-loop plant) — VERIFY
+assemblies = 193                   # (T&K Vol. I) — VERIFY
+fuel_rods_per_assembly = 264       # 17×17 lattice: 289 − 24 guide tubes − 1 instrument tube
+fuel_radius_m = 4.096e-3           # = pwr_reference
+clad_inner_radius_m = 4.180e-3     # = pwr_reference
+clad_outer_radius_m = 4.750e-3     # = pwr_reference
+rod_pitch_m = 12.6e-3              # = pwr_reference
+heated_length_m = 3.66             # = pwr_reference
+bypass_fraction = 0.055            # 5.5 % core bypass (typical; T&K Vol. I) — VERIFY
+# derived (not typed in): q'_avg = 18.29 kW/m; flow per rod = 0.323 kg/s
+
+[kinetics]
+groups = "six"                     # "six" or "one" (effective one-group λ = β / Σ β_i/λ_i)
+# Keepin six-group data, thermal fission of U-235 (Lamarsh & Baratta, Table 7.4) — VERIFY
+beta_i = [0.000215, 0.001424, 0.001274, 0.002568, 0.000748, 0.000273]   # β = 0.0065
+lambda_i_per_s = [0.0124, 0.0305, 0.111, 0.301, 1.14, 3.01]
+generation_time_s = 2.0e-5         # Λ — illustrative PWR value (plan §4.1)
+
+[feedback]
+doppler_pcm_per_K = -2.5           # α_D — illustrative, beginning-of-life-like (plan §4.1)
+moderator_pcm_per_K = -20.0        # α_M — illustrative, beginning-of-life-like (plan §4.1)
+
+# Rod banks: integral worths are illustrative teaching values (total 9 000 pcm). Insertion
+# fraction 0 = fully withdrawn, 1 = fully inserted. Speeds: about 72 steps/min over 228 steps.
+[[rod_banks]]
+name = "SA"
+worth_pcm = 2500.0
+initial_insertion = 0.0
+role = "shutdown"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "SB"
+worth_pcm = 2500.0
+initial_insertion = 0.0
+role = "shutdown"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CA"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CB"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CC"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CD"
+worth_pcm = 1000.0
+initial_insertion = 0.2            # lead control bank slightly inserted at full power
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[decay_heat]
+# Way–Wigner, infinite operation: P_d/P_0 = 0.0622 t^-0.2 (t in s). Form and constants as quoted
+# in Glasstone & Sesonske, "Nuclear Reactor Engineering" — VERIFY. Approximate (about ±20 % in
+# the textbooks' own words); ANS-5.1 groups can replace it once a verified table is supplied.
+correlation = "way_wigner"
+coefficient = 0.0622
+exponent = 0.2
+# fixed decay constants (1/s), half-decade grid from 1/s down; amplitudes are fitted at start-up
+# (NNLS, relative error). No faster group: the correlation is not meant for t < 1 s, and a faster
+# group would only raise the t = 0 value (equilibrium share Σ a_j ≈ 7.8 % with this grid).
+group_lambdas_per_s = [1.0, 0.3, 0.1, 0.03, 0.01, 3.0e-3, 1.0e-3, 3.0e-4, 1.0e-4,
+                       3.0e-5, 1.0e-5, 3.0e-6, 1.0e-6, 3.0e-7, 1.0e-7]
+fit_window_s = [1.0, 1.0e6]
+
+[coolant]                          # constant properties = pwr_reference
+density_kg_m3 = 726.0
+specific_heat_J_kgK = 5500.0
+
+[core_thermal]
+fuel_density_kg_m3 = 10400.0       # = pwr_reference (UO2 ≈ 95 % TD)
+fuel_specific_heat_J_kgK = 300.0   # = pwr_reference
+average_fuel_temperature_full_power_K = 900.0   # illustrative core-average fuel temperature
+
+[hot_channel]
+enthalpy_rise_factor = 1.20        # F_ΔH — illustrative, kept below saturation (plan Q5)
+chunk_s = 1.0                      # hot rod advanced in 1 s chunks of plant time
+time_step_s = 0.1                  # v1 transient step inside a chunk
+base_preset = "pwr_reference"
+
+[protection]
+rod_drop_time_s = 2.0              # all banks fully inserted 2 s after a trip (simplified: linear)
+
+[runtime]
+time_step_s = 0.02                 # fixed plant physics step (20 ms of plant time)
+trend_interval_s = 1.0
+trend_buffer_s = 3600.0
