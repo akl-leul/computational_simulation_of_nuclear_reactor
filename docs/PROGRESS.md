@@ -136,6 +136,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 
 - 2026-12-07 — Phase 14 `APPROVED`; merged `phase/14-release` into local `main` (`--no-ff`),
   tagged `phase-14` and `v1.0.0` (local only, not pushed, so the release workflow has not run).
+- 2026-12-07 — Plant add-on M1 (scaffold, Power Plant tab, Panda3D embedding spike) done on
+  `feature/plant3d`; details in `docs/plant/PROGRESS.md`.
 
 ## Phase reports
 
