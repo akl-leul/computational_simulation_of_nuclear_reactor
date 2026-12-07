@@ -105,7 +105,7 @@ def install_excepthook(window: MainWindow) -> ExceptHook:
 
     def hook(exc_type: type[BaseException], exc: BaseException, tb: TracebackType | None) -> None:
         _LOG.critical("uncaught exception", exc_info=(exc_type, exc, tb))
-        window.show_error(f"Unexpected error: {exc_type.__name__}: {exc}")
+        window.show_error(exc)
 
     sys.excepthook = hook
     return previous

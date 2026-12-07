@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QLabel,
     QMainWindow,
-    QMessageBox,
     QProgressDialog,
     QVBoxLayout,
     QWidget,
@@ -32,6 +31,7 @@ from PySide6.QtWidgets import (
 
 from radtherm.interface.blueprint_view import BlueprintTab
 from radtherm.interface.dashboard import SummaryTab
+from radtherm.interface.error_dialog import ErrorDialog
 from radtherm.interface.flow_view import FlowTab, RecordingJob
 from radtherm.interface.parameters import ParameterPanel
 from radtherm.interface.plot_widgets import PlotsTab
@@ -39,6 +39,7 @@ from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
 from radtherm.interface.simulation_controls import SimulationControls
 from radtherm.interface.viewer_3d import Viewer3D
 from radtherm.interface.workers import RunController, RunState
+from radtherm.services.errors import ErrorReport, describe, report_for_message
 from radtherm.services.export_service import ExportService
 from radtherm.services.presets import PresetService
 from radtherm.services.simulation_service import Mode
@@ -79,7 +80,6 @@ TEAM: tuple[tuple[str, str], ...] = (
     ("Siyam S. Buzuneh", "visualization and documentation"),
 )
 AFFILIATION = "Group 3, Dept. of Nuclear Engineering, Shaggar Institute of Technology"
-LOG_HINT = "Details are in the log file."
 TAB_SUMMARY = "Summary"
 TAB_PLOTS = "2D Plots"
 TAB_BLUEPRINT = "Blueprint"
@@ -133,6 +133,8 @@ class MainWindow(QMainWindow):
         self.time_cursor = TimeCursor()
         self.loaded_case: RadthermCase | None = None
         self.last_error: str | None = None
+        self.last_report: ErrorReport | None = None
+        self.error_dialog: ErrorDialog | None = None
         self.recording: RecordingJob | None = None
         self.unit = TemperatureUnit.CELSIUS
 
@@ -344,9 +346,9 @@ class MainWindow(QMainWindow):
         self.results.setCurrentWidget(self.summary)
         self._update_status()
 
-    def _run_failed(self, message: str) -> None:
-        self.controls.set_outcome("Run failed", complete=False)
-        self.show_error(message)
+    def _run_failed(self, report: ErrorReport) -> None:
+        self.controls.set_outcome(f"Run failed: {report.title}", complete=False)
+        self.show_error(report)
 
     def reset(self) -> None:
         """Back to the loaded case, no result, controls idle."""
@@ -381,13 +383,25 @@ class MainWindow(QMainWindow):
         dialog.open()
         return dialog
 
-    def show_error(self, message: str) -> None:
+    def show_error(self, error: ErrorReport | BaseException | str) -> ErrorDialog:
         """Friendly, non-blocking error dialog (the log keeps the traceback)."""
-        self.last_error = message
-        box = QMessageBox(QMessageBox.Icon.Warning, "RADTHERM", message, parent=self)
-        box.setInformativeText(LOG_HINT)
-        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
-        box.open()
+        if isinstance(error, ErrorReport):
+            report = error
+        elif isinstance(error, BaseException):
+            report = describe(error)
+        else:
+            report = report_for_message(error)
+        self.last_report = report
+        self.last_error = report.text
+        dialog = ErrorDialog(report, self)
+        self.error_dialog = dialog
+        dialog.destroyed.connect(lambda *_: self._dialog_gone(dialog))
+        dialog.open()
+        return dialog
+
+    def _dialog_gone(self, dialog: ErrorDialog) -> None:
+        if self.error_dialog is dialog:
+            self.error_dialog = None
 
     def _guard(self, action: Callable[[], _T], what: str) -> _T | None:
         """Run ``action``; show a dialog (and log) on failure."""
@@ -395,10 +409,10 @@ class MainWindow(QMainWindow):
             return action()
         except RadthermError as exc:
             _LOG.warning("%s failed: %s", what, exc, exc_info=True)
-            self.show_error(str(exc))
+            self.show_error(exc)
         except Exception as exc:  # unexpected: generic dialog, traceback to the log
             _LOG.exception("%s failed", what)
-            self.show_error(f"Could not {what}: {type(exc).__name__}: {exc}")
+            self.show_error(exc)
         return None
 
     # -- exports ------------------------------------------------------------------------------
@@ -535,18 +549,18 @@ class MainWindow(QMainWindow):
         job.progress.connect(lambda done, _total: dialog.setValue(done))
         dialog.canceled.connect(job.cancel)
 
-        def finish(message: str | None) -> None:
+        def finish(report: ErrorReport | None) -> None:
             self.recording = None
             dialog.reset()
-            if message is not None:
-                self.show_error(message)
+            if report is not None:
+                self.show_error(report)
 
         def finished(path: str) -> None:
             finish(None)
             self._done(Path(path))
 
         job.finished.connect(finished)
-        job.failed.connect(lambda msg: finish(msg))
+        job.failed.connect(lambda report: finish(report))
         job.cancelled.connect(lambda: finish(None))
         return job
 

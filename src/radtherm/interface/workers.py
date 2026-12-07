@@ -18,6 +18,7 @@ from enum import Enum
 
 from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
+from radtherm.services.errors import describe
 from radtherm.services.simulation_service import Mode, SimulationService
 from radtherm.services.types import RadthermCase, RadthermError, TransientProgress, TransientResult
 from radtherm.utils.logging_setup import new_run_id
@@ -43,13 +44,13 @@ class SimulationWorker(QObject):
         progress(step, n_steps, time_s, end_time_s): After every transient step.
         finished(result): The run completed.
         cancelled(result): The run was cancelled; ``result`` is the partial transient result.
-        failed(message): The run raised; the traceback is in the log.
+        failed(report): The run raised; an ``ErrorReport`` (the traceback is also logged).
     """
 
     progress = Signal(int, int, float, float)
     finished = Signal(object)
     cancelled = Signal(object)
-    failed = Signal(str)
+    failed = Signal(object)
 
     def __init__(
         self, service: SimulationService, case: RadthermCase, mode: Mode, run_id: str
@@ -94,11 +95,11 @@ class SimulationWorker(QObject):
             )
         except RadthermError as exc:
             _LOG.exception("run %s failed", self.run_id)
-            self.failed.emit(str(exc))
+            self.failed.emit(describe(exc))
             return
         except Exception as exc:  # the GUI must survive anything; the log keeps the traceback
             _LOG.exception("run %s failed unexpectedly", self.run_id)
-            self.failed.emit(f"Unexpected error ({type(exc).__name__}): {exc}")
+            self.failed.emit(describe(exc))
             return
         if isinstance(result, TransientResult) and not result.completed:
             self.cancelled.emit(result)
@@ -111,14 +112,14 @@ class RunController(QObject):
 
     Signals:
         stateChanged(RunState), progress(step, n, t, end), finished(result), cancelled(result),
-        failed(message): Re-emitted on the GUI thread.
+        failed(report): Re-emitted on the GUI thread (an ``ErrorReport``).
     """
 
     stateChanged = Signal(object)
     progress = Signal(int, int, float, float)
     finished = Signal(object)
     cancelled = Signal(object)
-    failed = Signal(str)
+    failed = Signal(object)
 
     def __init__(self, service: SimulationService | None = None) -> None:
         super().__init__()
@@ -208,9 +209,9 @@ class RunController(QObject):
         self._done()
         self.cancelled.emit(result)
 
-    def _on_failed(self, message: str) -> None:
+    def _on_failed(self, report: object) -> None:
         self._done()
-        self.failed.emit(message)
+        self.failed.emit(report)
 
     def _on_thread_finished(self) -> None:
         if self._thread is not None:
