@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 02 — Heat Generation
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -11,7 +11,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 |---|---|---|---|
 | 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
-| 02 | Heat Generation | 🔄 PLAN | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
+| 02 | Heat Generation | 🔄 EXECUTE | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ⏳ | — |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
@@ -38,6 +38,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   TOML in SI with unit-suffixed keys (temperatures in K); roughness default 1.5 µm pending review.
 - 2026-12-07 — Phase 01 `APPROVED`; merged `phase/01-config-domain` into `main` (`--no-ff`), tagged `phase-01`.
   Open action: Geleta/Imran to verify preset values and add exact sources.
+- 2026-12-07 — Phase 02 plan `GO` with defaults: λ per end (L_e = L + 2λ); G = 0 means no decay
+  heat (documented, out of scope); radially uniform q'''; right-continuous power step.
 
 ## Phase reports
 
