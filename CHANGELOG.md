@@ -35,3 +35,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   `docs/verification_report.md` (`scripts/generate_verification_report.py`).
 - Phase 08: 2D engineering figures (radial, axial, heat generation, pressure, flow, r–z map,
   transient history), shared colour-blind-safe style with °C/K toggle, plot gallery script.
+- Phase 09: blueprint engineering drawings generated live from the config (radial section with
+  gap detail, broken-view longitudinal section with live T_b overlay and flow arrows,
+  subchannel sheet with A / P_w / D_h, 17×17 lattice plan), three themes, title block,
+  multi-page PDF / SVG / 300-dpi PNG export, blueprint gallery script.

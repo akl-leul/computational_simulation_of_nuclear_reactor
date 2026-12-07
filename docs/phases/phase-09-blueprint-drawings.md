@@ -1,6 +1,6 @@
 # Phase 09 — Blueprint Engineering Drawings
 
-**Status:** PLAN — awaiting `GO`
+**Status:** 🟡 READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q7)
 **Branch (on GO):** `phase/09-blueprint-drawings`
 **Owner (review):** Siyam S. Buzuneh (drawings, themes, conventions, export) · Geleta S. Jarso
 (radial section and pellet stack dimensions) · Imran N. Abajebal (subchannel sheet: A, P_w, D_h;
