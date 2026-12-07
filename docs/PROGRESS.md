@@ -3,14 +3,14 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 01 — Configuration & Domain Model
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
 | Phase | Name | Status | Plan |
 |---|---|---|---|
 | 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
-| 01 | Configuration & Domain Model | 🔄 PLAN | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
+| 01 | Configuration & Domain Model | 🔄 EXECUTE | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ⏳ | — |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ⏳ | — |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
@@ -32,6 +32,10 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   remote/push until instructed; all runtime deps (incl. PySide6/PyVista) installed in Phase 00;
   repo root = `D:\computational_simulation_of_nuclear_reactor`.
 - 2026-12-07 — Phase 00 `APPROVED`; merged `phase/00-scaffold` into `main` (`--no-ff`), tagged `phase-00`.
+- 2026-12-07 — Phase 01 plan `GO` with the proposed defaults: T_sat in leaf module
+  `physics/saturation.py`; reject cases whose outlet estimate reaches T_sat, WARNING below 5 K
+  margin (wall-above-T_sat surfaced as a results warning in Phase 05); minimum mass flow 0.01 kg/s;
+  TOML in SI with unit-suffixed keys (temperatures in K); roughness default 1.5 µm pending review.
 
 ## Phase reports
 

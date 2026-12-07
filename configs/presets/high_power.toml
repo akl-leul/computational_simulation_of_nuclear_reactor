@@ -1,0 +1,70 @@
+# RADTHERM preset: high power — reference channel at 110 % average linear heat rate.
+# Illustrative variant, not plant data. Estimated T_out ≈ 335.5 °C (T_sat = 344.79 °C at 15.5 MPa).
+# SI units; temperatures in K (°C in comments). EDUCATIONAL USE ONLY.
+#
+# Sources: values are the project defaults of the RADTHERM proposal (§2.5), which are typical
+# Westinghouse-type 17x17 PWR values of the kind tabulated in N. E. Todreas & M. S. Kazimi,
+# "Nuclear Systems, Vol. I: Thermal Hydraulic Fundamentals" (reference-plant tables, ch. 1-2).
+# ⚠ VERIFICATION PENDING: the exact table/page for every value must be checked and filled in by
+#   the thermal-modelling member (Geleta S. Jarso) and, for coolant/hydraulics, by
+#   Imran N. Abajebal. Until then, treat each "source" below as "proposal default".
+
+[metadata]
+name = "High power (110 %)"
+description = "Reference channel with q'_avg raised to 110 % (19.6 kW/m)."
+
+[geometry]
+fuel_radius_m = 4.096e-3        # R_f = 4.096 mm — pellet radius; proposal §2.5 (T&K Vol. I, typical 17x17) — VERIFY
+clad_inner_radius_m = 4.180e-3  # r_ci = 4.180 mm — proposal §2.5 (T&K Vol. I, typical 17x17) — VERIFY
+clad_outer_radius_m = 4.750e-3  # r_co = 4.750 mm (OD 9.50 mm) — proposal §2.5 (T&K Vol. I) — VERIFY
+rod_pitch_m = 12.6e-3           # p = 12.6 mm — proposal §2.5 (T&K Vol. I, 17x17 lattice) — VERIFY
+heated_length_m = 3.66          # L = 3.66 m (12 ft) — proposal §2.5 (T&K Vol. I) — VERIFY
+wall_roughness_m = 1.5e-6       # ε = 1.5 µm — drawn-tubing value (Moody chart); NOT in §2.5 — VERIFY (Imran)
+
+[materials.fuel]                # UO2, constant properties
+conductivity_W_mK = 3.0         # k_f — proposal §2.5 (T&K Vol. I, UO2 at high T) — VERIFY
+density_kg_m3 = 10400.0         # ρ_f ≈ 95 % TD UO2 — proposal §2.5 — VERIFY
+specific_heat_J_kgK = 300.0     # c_p,f — proposal §2.5 — VERIFY
+
+[materials.cladding]            # Zircaloy, constant properties
+conductivity_W_mK = 17.0        # k_c — proposal §2.5 (T&K Vol. I) — VERIFY
+density_kg_m3 = 6550.0          # ρ_c — proposal §2.5 — VERIFY
+specific_heat_J_kgK = 330.0     # c_p,c — proposal §2.5 — VERIFY
+
+[materials.gap]
+conductance_W_m2K = 5700.0      # h_gap — proposal §2.5 (T&K Vol. I, typical fresh-fuel gap) — VERIFY
+
+[materials.coolant]             # light water, constant-property mode
+model = "constant"
+density_kg_m3 = 726.0           # ρ — proposal §2.5 (≈ 295–300 °C at 15.5 MPa) — VERIFY (Imran)
+specific_heat_J_kgK = 5500.0    # c_p — proposal §2.5 — VERIFY (Imran)
+conductivity_W_mK = 0.56        # k — proposal §2.5 — VERIFY (Imran)
+viscosity_Pa_s = 9.0e-5         # μ — proposal §2.5 — VERIFY (Imran)
+
+[operating]
+pressure_Pa = 15.5e6            # 15.5 MPa — proposal §2.5 (T&K Vol. I, PWR primary) — VERIFY
+inlet_temperature_K = 565.15    # 292 °C — proposal §2.5 (T&K Vol. I) — VERIFY
+mass_flow_kg_s = 0.30           # per subchannel — proposal §2.5 — VERIFY
+linear_heat_rate_avg_W_m = 19600.0  # q'_avg = 19.6 kW/m ≈ 110 % of reference (variant of proposal §2.5)
+
+[operating.axial_profile]
+shape = "sine"                  # F(z) = (π/2) sin(πz/L) — master prompt eq. 2
+
+[operating.local_losses]
+inlet_loss_coefficient = 0.5    # K_in — proposal §2.5
+outlet_loss_coefficient = 1.0   # K_out — proposal §2.5
+spacer_grid_loss_coefficient = 0.0  # spacer grids off by default — proposal §2.5
+spacer_grid_count = 0
+
+[numerics]                      # master prompt §3 defaults
+n_radial_fuel = 30
+n_radial_clad = 8
+n_axial = 50
+picard_tolerance_K = 1.0e-6
+picard_max_iterations = 100
+under_relaxation = 1.0
+time_step_s = 0.1
+end_time_s = 100.0
+
+[scenario]
+kind = "none"
