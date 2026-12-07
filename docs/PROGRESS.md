@@ -23,7 +23,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
-| 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
+| 14 | Packaging, Docs & Release v1.0.0 | 🔄 PLAN | [phase-14-release.md](phases/phase-14-release.md) |
 
 ## Decisions log
 
