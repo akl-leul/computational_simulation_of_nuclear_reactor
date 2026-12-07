@@ -27,3 +27,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phase 05: steady upwind coolant energy march, Picard-coupled `SteadySolver` with
   under-relaxation and convergence history, full `SteadyResult` and summary metrics, CSV/JSON
   export, `SimulationService`, `radtherm run --mode steady`, V3/V4/V9 (coupled) checks.
+- Phase 06: backward-Euler `TransientSolver` (all solid nodes + coolant in one sparse system, LU
+  reuse), all four scenarios, steady initial condition, progress/cancel hooks, transient
+  export and `radtherm run --mode transient`, V5/V7/V8 checks.

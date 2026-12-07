@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 06 — Transient Solver
-**Current step:** EXECUTE
+**Current step:** REPORT — awaiting `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -15,7 +15,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
-| 06 | Transient Solver | 🔄 EXECUTE | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
+| 06 | Transient Solver | 🔄 REVIEW | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
@@ -532,3 +532,114 @@ Reviewers:
 - Siyam S. Buzuneh: `docs/theory.md` §5, `scripts/phase05_steady_profiles.py` and the figures.
 
 Next phase:       Phase 06 — Transient Solver
+
+---
+
+## Phase 06 — Transient Solver — READY FOR REVIEW
+
+Delivered:
+- `physics/boundary_conditions.py`: ṁ(t), T_in(t) per scenario (right-continuous steps).
+- `solver/assembly.py`:
+  - `TransientCoefficients`, `solid_capacities`;
+  - `transient_matrix` / `transient_rhs`: one sparse backward-Euler system for all solid nodes of
+    every slice plus the coolant cells.
+- `solver/time_integrator.py`:
+  - `build_time_grid` / `TimeGrid` (events and end time as step boundaries, snapshot indices,
+    round-off-free uniform steps);
+  - `BackwardEulerStepper` (`splu` with factorization reuse).
+- `solver/transient.py`: `TransientSolver` / `solve_transient` with:
+  - the steady initial condition at nominal conditions (or a given `initial_state`);
+  - lagged properties;
+  - per-step energy balance and running maxima;
+  - the T_b ≥ T_sat error and the wall ≥ T_sat warning;
+  - `progress` callback and `cancel` hook (partial result, `completed=False`).
+- `domain/results.py`: new `TransientResult` fields:
+  - `inlet_temperature_K`, `heat_transfer_coefficient_W_m2K`;
+  - `convected_power_W`, `stored_power_W`;
+  - `completed`, `n_steps`, `n_factorizations`;
+  - the `max_energy_balance_rel_error` property.
+- `validation/conservation.py`: `transient_energy_balance` (independent V5 recomputation).
+- Export, service and CLI:
+  - `io/export.py`: `transient_history.csv`, optional `transient_axial.csv`,
+    `transient_summary.json`;
+  - `SimulationService.run_transient` / `export_transient`;
+  - `radtherm run --mode transient [--snapshots]`.
+- Tests:
+  - `tests/unit/physics/test_boundary_conditions.py`;
+  - `tests/unit/solver/test_time_integrator.py`, `test_transient_assembly.py`, `test_transient.py`;
+  - `tests/unit/io/test_export_transient.py`, `tests/integration/test_cli_transient.py`;
+  - `tests/verification/test_v5_transient_energy.py`, `test_v7_time_order.py`,
+    `test_v8_transient_to_steady.py`.
+- `docs/theory.md` §6; `scripts/phase06_transient_histories.py`.
+
+Tests:            428 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed), coverage
+                  99.81 % (core physics/solver coverage 99.93 %)
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks:
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| V5 per-step energy balance, 4 scenarios (solver) | < 1 % | max 7.8e-14 | — | ✅ |
+| V5 independent recomputation from snapshots, 4 scenarios | < 1 % | max 7.8e-14 | — | ✅ |
+| V7 time order, power step (T_centre / T_out), Δt 0.2→0.025 s | 0.9–1.1 | 0.977, 0.988 / 0.990, 0.995 | — | ✅ |
+| V7 time order, flow step (T_centre / T_out), Δt 0.2→0.025 s | 0.9–1.1 | 0.946, 0.973 / 1.035, 1.017 | — | ✅ |
+| V7 coarsest pair (Δt 0.4→0.2→0.1), info | — | 0.895 / 0.921; 0.833 / 1.012 | — | info (pre-asymptotic) |
+| V8 constant power from uniform T_in, 100 s → steady | < 0.1 K | 1.25e-7 K | — | ✅ |
+| V8 steady IC is a fixed point (10 s) | < 1e-8 K | 9.1e-12 K | — | ✅ |
+| Final state vs steady state at the new conditions (power/ramp/flow/inlet, 100 s) | < 0.1 K | 1.2e-7 / 4.9e-5 / 2.5e-8 / 1.7e-8 K | — | ✅ |
+| Runtime, 100 s at Δt = 0.1 s, default mesh (1 950 unknowns) | < 30 s | 1.0–1.2 s per scenario | — | ✅ |
+| LU factorizations, 1 000 steps, constant properties | reuse | 1 (flow step: 2; event-split steps: 3) | — | ✅ |
+| T-dependent test provider, power step: energy balance | < 1e-8 | 2.0e-13 (refactorized every step) | — | ✅ |
+
+Artifacts:        `artifacts/phase-06/history_power_step.png`, `history_power_ramp.png`,
+                  `history_mass_flow_step.png`, `history_inlet_temperature_step.png`,
+                  `transient_summary.md`, `time_order.md` (git-ignored; regenerate with
+                  `python scripts/phase06_transient_histories.py`).
+
+Known issues:
+- **V7 at Δt = 0.4 s is pre-asymptotic.** The observed order from the 0.4/0.2/0.1 s triple is
+  0.83–0.92, outside 0.9–1.1. That Δt is about half the coolant transit time (≈ 0.78 s). From
+  Δt = 0.2 s down, all orders are within 0.946–1.035, tending to 1. The V7 test therefore uses
+  Δt = 0.2/0.1/0.05/0.025 s (see Deviations). The 0.4 s values are shown in `time_order.md`.
+- **The wall-above-T_sat warning appears in every reference transient.** It is already present at
+  the steady initial condition (Phase 05). The −15 % flow step raises the hot wall to about
+  354 °C, roughly 10 K above T_sat. This is reported as a warning (subcooled boiling is not
+  modelled).
+- **T-dependent properties change the matrix every step**, so it is refactorized every step. That
+  is still fast (200 steps in well under 1 s at the test mesh). CoolProp is still verified only
+  with a fake module.
+- Still open: preset value verification (Geleta/Imran).
+
+Deviations from plan:
+- **V7 step sizes:** Δt = 0.2/0.1/0.05/0.025 s instead of 0.4/0.2/0.1/0.05 s, with all pairs
+  asserted in 0.9–1.1. The threshold is unchanged, and the 0.4 s results are reported, not hidden.
+- **Snapshots:** one long-format `transient_axial.csv` (time, z, T_b, T_w, T_centre, h) instead of
+  one file per snapshot.
+- **New fields:** `n_steps` and `n_factorizations` were added to `TransientResult` (diagnostics).
+  `max_energy_balance_rel_error` is a property that reads the summary rather than a separate
+  field.
+- **Step sizes:** `TimeGrid.steps_s` returns exactly Δt for uniform steps. Without it, round-off in
+  t_k − t_{k−1} caused 629 needless refactorizations in the first run.
+- **Removed tests:**
+  - `tests/unit/test_cli.py::test_run_transient_not_implemented` was removed, because transient
+    mode is now implemented.
+  - The first version of `test_saturation_during_transient` hit the steady initial condition
+    instead of the time loop (found through coverage). It was rewritten to exercise the
+    transient check.
+- **Row 0 convention:** the energy error and stored power in row 0 (the initial condition) are 0 by
+  convention.
+
+Reviewers:
+- Mulisa T. Chali:
+  - `solver/assembly.py` (transient part), `time_integrator.py`, `transient.py`;
+  - `validation/conservation.py`;
+  - `tests/verification/test_v5_*`, `test_v7_*`, `test_v8_*`.
+- Imran N. Abajebal: `physics/boundary_conditions.py`, and the wall-above-T_sat behaviour in the
+  flow transient.
+- Leul A. Kassahun: `cli.py`, `services/simulation_service.py`, `io/export.py`, the
+  progress/cancel API (for Phase 12 workers).
+- Siyam S. Buzuneh: `docs/theory.md` §6, `scripts/phase06_transient_histories.py` and the
+  figures.
+
+Next phase:       Phase 07 — Verification Suite & Auto Report
