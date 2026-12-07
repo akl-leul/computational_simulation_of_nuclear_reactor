@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 06 — Transient Solver
-**Current step:** REPORT — awaiting `APPROVED`
+**Current phase:** Phase 07 — Verification Suite & Auto Report
+**Current step:** PLAN — awaiting `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -15,8 +15,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
-| 06 | Transient Solver | 🔄 REVIEW | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
-| 07 | Verification Suite & Auto Report | ⏳ | — |
+| 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
+| 07 | Verification Suite & Auto Report | 🔄 PLAN | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ⏳ | — |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
 | 10 | Realistic 3D Scene | ⏳ | — |
@@ -64,6 +64,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   first step); events inserted into the step grid; cancel returns a partial result
   (`completed=False`, no new exception); cached `splu`; new TransientResult fields; transient
   CLI/export now; lagged coolant capacity.
+- 2026-12-07 — Phase 06 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-06`. Not pushed.
 
 ## Phase reports
 
@@ -535,7 +536,7 @@ Next phase:       Phase 06 — Transient Solver
 
 ---
 
-## Phase 06 — Transient Solver — READY FOR REVIEW
+## Phase 06 — Transient Solver — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `physics/boundary_conditions.py`: ṁ(t), T_in(t) per scenario (right-continuous steps).
