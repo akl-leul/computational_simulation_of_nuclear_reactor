@@ -1,6 +1,6 @@
 # ADR-0004: Panda3D for the plant world, embedded in the Qt window
 
-- **Status:** Proposed. Accepted or revised after the M1 spike (`artifacts/plant/m1_spike.md`).
+- **Status:** Accepted after the M1 spike (2026-12-07; `artifacts/plant/m1_spike.md`)
 - **Date:** 2026-12-07
 
 ## Context
@@ -35,3 +35,18 @@ for walkable game-like worlds, instancing at this scale or real-time navigation.
   together.
 - The frozen build must bundle Panda3D's plugins (`libpandagl`, `p3headlessgl` where
   available), the simplepbr shaders and the generated assets.
+
+## Spike results (M1, Intel Iris Xe, Windows 11)
+
+- Embedding in the real main window works on the first try, next to the v1 VTK views; five
+  VTK ⇄ Panda3D tab switches ran without error. The separate-window fallback works too.
+- **Windows DLL conflict found and fixed.** Panda3D wheels ship `MSVCP140.dll` 14.0, which crashes
+  Qt 6 if it loads first. `plant3d/runtime_dlls.py` loads the newer runtime (PySide6's) first.
+  The frozen build must keep the newer copy (M10).
+- **On-screen views are never read back.** OpenGL leaves the pixels of a covered window
+  undefined; on this machine such a read returned other screen content. Every image (tests,
+  reports, the Qt mirror, the tour MP4) comes from an off-screen buffer.
+- Re-entrancy: an embedded window pumps Windows messages during its frame, which can fire the Qt
+  frame timer again. `Engine.step` ignores nested calls.
+- On Qt's `offscreen` platform (tests, CI) the tab uses **mirror** mode: an off-screen buffer
+  copied into a `QLabel` each frame.
