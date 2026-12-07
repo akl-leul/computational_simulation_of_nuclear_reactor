@@ -69,6 +69,14 @@ def _steady(mesh: Mesh, **overrides: Any) -> SteadyResult:
         "pressure_drop": PressureDrop(1.0, 2.0, 3.0, 6.0),
         "convergence": ConvergenceHistory(np.array([1.0, 1e-3, 1e-7]), converged=True),
         "summary": _summary(),
+        "T_bulk_faces_K": np.linspace(565.15, 604.6, NZ + 1),
+        "linear_heat_rate_W_m": np.full(NZ, 1.78e4),
+        "nusselt": np.full(NZ, 725.0),
+        "prandtl": np.full(NZ, 0.88),
+        "friction_factor": np.full(NZ, 0.0149),
+        "regimes": ("turbulent",) * NZ,
+        "saturation_temperature_K": 617.94,
+        "property_provider": "constant",
     }
     kwargs.update(overrides)
     return SteadyResult(**kwargs)
@@ -157,6 +165,10 @@ def test_steady_result_shape_errors() -> None:
         _steady(m, pressure_Pa=np.ones(NZ))
     with pytest.raises(ValueError, match="field.mesh"):
         _steady(m, field=_field(_mesh()))
+    with pytest.raises(ValueError, match="regimes"):
+        _steady(m, regimes=("turbulent",))
+    with pytest.raises(ValueError, match="T_bulk_faces_K"):
+        _steady(m, T_bulk_faces_K=np.ones(NZ))
 
 
 def _transient(mesh: Mesh, times: np.ndarray) -> TransientResult:

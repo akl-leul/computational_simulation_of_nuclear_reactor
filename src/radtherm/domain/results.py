@@ -92,7 +92,16 @@ class ResultSummary:
 class SteadyResult:
     """Full steady-state solution.
 
-    Arrays are per axial cell (N_z,) except ``pressure_Pa`` which is on the faces (N_z + 1,).
+    Arrays are per axial cell (N_z,) except ``pressure_Pa`` and ``T_bulk_faces_K``, which are on
+    the faces (N_z + 1,). Phase 05 added the fields after ``summary``.
+
+    Attributes:
+        T_bulk_faces_K: Coolant bulk temperature at the axial faces (K).
+        linear_heat_rate_W_m: Wall-to-coolant heat per unit length q' per cell (W/m).
+        nusselt, prandtl, friction_factor: Per-cell Nu, Pr and Darcy f.
+        regimes: Flow regime name per cell.
+        saturation_temperature_K: T_sat at the system pressure (K).
+        property_provider: Name of the coolant property provider used.
     """
 
     case: RadthermCase
@@ -106,6 +115,14 @@ class SteadyResult:
     pressure_drop: PressureDrop
     convergence: ConvergenceHistory
     summary: ResultSummary
+    T_bulk_faces_K: FloatArray
+    linear_heat_rate_W_m: FloatArray
+    nusselt: FloatArray
+    prandtl: FloatArray
+    friction_factor: FloatArray
+    regimes: tuple[str, ...]
+    saturation_temperature_K: float
+    property_provider: str
 
     def __post_init__(self) -> None:
         if self.field.mesh is not self.mesh:
@@ -116,11 +133,17 @@ class SteadyResult:
             "heat_flux_W_m2",
             "velocity_m_s",
             "reynolds",
+            "linear_heat_rate_W_m",
+            "nusselt",
+            "prandtl",
+            "friction_factor",
         ):
             set_frozen_attr(self, name, freeze_array(name, getattr(self, name), (nz,)))
-        set_frozen_attr(
-            self, "pressure_Pa", freeze_array("pressure_Pa", self.pressure_Pa, (nz + 1,))
-        )
+        for name in ("pressure_Pa", "T_bulk_faces_K"):
+            set_frozen_attr(self, name, freeze_array(name, getattr(self, name), (nz + 1,)))
+        if len(self.regimes) != nz:
+            raise ValueError(f"regimes has {len(self.regimes)} entries, expected {nz}")
+        set_frozen_attr(self, "regimes", tuple(str(r) for r in self.regimes))
 
 
 @dataclass(frozen=True, eq=False)
