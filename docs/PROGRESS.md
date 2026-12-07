@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
-**Current step:** EXECUTE
+**Current step:** REPORT — awaiting `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -13,7 +13,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
-| 04 | Coolant Hydraulics & Heat-Transfer Correlations | 🔄 EXECUTE | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
+| 04 | Coolant Hydraulics & Heat-Transfer Correlations | 🔄 REVIEW | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
 | 06 | Transient Solver | ⏳ | — |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
@@ -360,3 +360,71 @@ Reviewers:
 - Siyam S. Buzuneh: `scripts/phase03_radial_profile.py` and the figure.
 
 Next phase:       Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
+
+---
+
+## Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations — READY FOR REVIEW
+
+Delivered:
+- `physics/properties.py`: `CoolantState`, `PropertyProvider` protocol, `ConstantProperties`,
+  `CoolPropProperties` (lazy import, subcooled-only check), `make_property_provider` (WARNING +
+  constant fallback when CoolProp is missing, `ProviderInfo.fell_back`).
+- `physics/fluid_dynamics.py`: u, ṁ, Re, Pr (eqs. 8, 10), `FlowRegime`, `classify_regime`.
+- `physics/heat_transfer.py`: Dittus–Boelter, laminar 4.36, linear transition blend, h = Nu k/D_h
+  (eq. 6), `CorrelationReport`, `log_correlation_report` (each line once per run).
+- `physics/pressure_drop.py`: 64/Re, Colebrook (fixed point from Haaland, tol 1e-12, max 50 →
+  `ConvergenceError`), friction blend 2 300–4 000, friction/local/elevation ΔP (eq. 11),
+  face-pressure profile from the inlet plenum, spacer grids (even placement by default).
+- `physics/hydraulics.py` (new, Q5): `channel_hydraulics` → `HydraulicState` per axial cell.
+- Tests: `tests/unit/physics/test_properties.py`, `test_fluid_dynamics.py`, `test_heat_transfer.py`,
+  `test_pressure_drop.py`, `test_hydraulics.py`; `tests/verification/test_v10_hydraulics.py`.
+- `docs/theory.md` §4; `scripts/phase04_hydraulics_reference.py`.
+
+Tests:            336 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed), coverage
+                  99.77 % (core physics/solver coverage 100 %)
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks:
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| u, Re, Pr, Nu, h, ΔP terms vs hand formulas (reference case) | rel < 1e-6 | ≤ 3.1e-16 rel | — | ✅ |
+| u / Re / Nu / h | 4.702246 m/s / 4.467507e5 / 725.0149 / 34 472.21 W/(m²·K) | same | ≤ 3.1e-16 | ✅ |
+| f Colebrook (reference) vs brentq | 0.014911506 | 0.0149115057 | < 1e-10 | ✅ |
+| ΔP friction / local / elevation / total | 37 192.40 / 12 039.51 / 26 057.84 / 75 289.74 Pa | same | ≤ 2e-16 | ✅ |
+| Colebrook vs brentq (hypothesis, Re 4e3–1e8, ε/D 0–0.05) | rel < 1e-10 | max 2.5e-13 (2 000 random samples) | — | ✅ |
+| Haaland vs Colebrook (grid of 24 points) | < 2 % | max 1.34 % | — | ✅ |
+| Colebrook with max_iter = 1 | `ConvergenceError` | raised with diagnostics | — | ✅ |
+| V10a ṁ = ρAu round-trip (hypothesis) | rel < 1e-14 | passes | — | ✅ |
+| V10b f jump at Re = 2 300 / 4 000 | < 1e-9 rel | 1.0e-12 / 7.2e-13 | — | ✅ |
+| V10c transition warning (Re = 3 000) / none at reference | present / absent | present / absent | — | ✅ |
+| V10d total = Σ terms; profile + inlet + outlet = total | rel < 1e-12 | 0 / 6.9e-15 | — | ✅ |
+| Nu jump at Re = 2 300 / 10⁴ | < 1e-9 rel | 0 / 1.1e-12 | — | ✅ |
+| Σ cell friction = f(L/D_h)ρu²/2 (n = 1, 7, 50, 333) | rel < 1e-12 | passes | — | ✅ |
+| Spacer grids: n K ρu²/2 added, (i + ½)L/n placement | rel < 1e-12 | passes | — | ✅ |
+| `channel_hydraulics`, 50 cells (info) | — | 0.43 ms per call | — | info |
+
+Artifacts:        `artifacts/phase-04/hydraulics_reference.md` (hand formula vs RADTHERM table;
+                  git-ignored, regenerate with `python scripts/phase04_hydraulics_reference.py`).
+
+Known issues:
+- CoolProp is not installed here: the CoolProp path is tested with a fake `CoolProp` module only,
+  and `test_coolprop_real` is skipped. It should run once in an environment with the `coolprop`
+  extra (CI does not install it either).
+- The laminar and transitional branches cannot be reached at the minimum allowed flow
+  (Re ≈ 1.5 × 10⁴ at 0.01 kg/s). They are tested by calling the functions directly.
+- Still open: preset value verification (Geleta/Imran).
+
+Deviations from plan:
+- `make_property_provider` logs the CoolProp fallback itself (one WARNING per call). All other
+  physics functions return reports and do not log, as planned.
+- Added `spacer_grid_positions()` and `positive_array()` helpers (public, used by tests and
+  `hydraulics.py`). `FlowRegime` is a `StrEnum` (ruff UP042).
+- `CorrelationReport` lives in `heat_transfer.py` and is reused by `pressure_drop.py`.
+- `pressure_drop` also rejects grids outside the channel and a profile reaching p ≤ 0.
+
+Reviewers:
+- Imran N. Abajebal: all `physics/` modules of this phase, `docs/theory.md` §4.
+- Mulisa T. Chali: the new tests and V10.
+
+Next phase:       Phase 05 — Coolant Energy & Coupled Steady-State Solver
