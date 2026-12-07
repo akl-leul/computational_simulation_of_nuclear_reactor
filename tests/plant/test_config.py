@@ -70,6 +70,12 @@ def test_one_group_option() -> None:
         (("decay_heat", "group_lambdas_per_s"), [1.0, -1.0], "> 0"),
         (("core_thermal", "average_fuel_temperature_full_power_K"), 500.0, "fuel temperature"),
         (("runtime", "time_step_s"), 5.0, "chunk"),
+        (("pressurizer", "heat_loss_W"), 5.0e6, "heat loss"),
+        (("pressurizer", "steam_density_kg_m3"), 700.0, "lighter"),
+        (("steam_generators", "full_power_steam_pressure_Pa"), 8.0e6, "below the cold leg"),
+        (("feedwater", "temperature_K"), 560.0, "subcooled"),
+        (("steam_generators", "no_load_average_temperature_K"), 590.0, "no-load T_avg"),
+        (("steam_dump", "opening_pressure_Pa"), 6.0e6, "steam dump"),
     ],
 )
 def test_non_physical_values_are_rejected(

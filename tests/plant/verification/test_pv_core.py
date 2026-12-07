@@ -67,6 +67,7 @@ def test_pv3_stable_period_matches_inhour(pcm: float) -> None:
     assert abs(period / expected - 1.0) < 0.02
 
 
+@pytest.mark.slow
 def test_pv4_one_hour_at_zero_reactivity_does_not_drift() -> None:
     model = PlantModel(CFG)
     s0 = model.initial_state()
