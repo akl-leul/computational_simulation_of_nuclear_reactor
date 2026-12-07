@@ -115,3 +115,64 @@ Analytical solution (uniform q''', constant k; used for V1/V2), with q' = π R_f
   coolant.
 - Constant k_f, k_c and h_gap (no temperature, burnup or gap-closure dependence).
 - The gap has no heat capacity. Its heat flux is referred to R_f.
+
+## 4. Coolant hydraulics and heat-transfer correlations (equations 6, 8–11) — Phase 04
+
+### 4.1 Properties
+
+The coolant properties ρ, c_p, k and μ come from a *property provider*:
+- `ConstantProperties` (default): the configured constants.
+- `CoolPropProperties` (optional `coolprop` extra): IAPWS water through `CoolProp.PropsSI` at each
+  (T, p). It accepts only subcooled liquid (T < T_sat(p)).
+
+If CoolProp is requested but not installed, a WARNING is logged and the constants are used. The
+properties are evaluated at the configured system pressure.
+
+### 4.2 Flow numbers (eqs. 8, 10)
+
+    u = ṁ / (ρ A),   Re = ρ u D_h / μ = ṁ D_h / (A μ),   Pr = c_p μ / k
+
+| Regime | Re range | Nu | f (Darcy) |
+|---|---|---|---|
+| laminar | Re < 2 300 | 4.36 (circular tube, uniform q''; approximation for a subchannel) | 64/Re |
+| transitional | 2 300 ≤ Re < 10⁴ | linear blend 4.36 → Nu_DB(10⁴) | 64/Re → Colebrook blend for 2 300 ≤ Re < 4 000, Colebrook above |
+| turbulent | Re ≥ 10⁴ | Dittus–Boelter 0.023 Re^0.8 Pr^0.4 | Colebrook |
+
+The blends make Nu, h and f continuous in Re. That helps the coupling iteration, and V10b checks
+it. A blend is not a physical correlation, so every transitional cell triggers a warning. With
+the minimum allowed flow of 0.01 kg/s, Re stays near 1.5 × 10⁴ or above at reference
+properties, so in practice only the turbulent branch is reached.
+
+### 4.3 Heat transfer (eq. 6)
+
+h = Nu k / D_h. Dittus–Boelter validity: Re > 10⁴, 0.7 ≤ Pr ≤ 160, L/D_h ≥ 10 (≈ 311 here). A
+violated range adds a line to the run's correlation report. Physics code does not log; the caller
+logs each distinct line once per run at WARNING.
+
+### 4.4 Friction factor
+
+Colebrook, 1/√f = −2 log₁₀(ε/(3.7 D_h) + 2.51/(Re √f)), is solved by fixed-point iteration on
+x = 1/√f. The start is the explicit Haaland value, 1/√f = −1.8 log₁₀[(ε/D_h/3.7)^1.11 + 6.9/Re]
+(within about 2 % of Colebrook). The iteration contracts strongly (factor ≈ 0.1–0.2), and the
+relative tolerance 10⁻¹² is met in a few iterations. If it is not met in 50, a `ConvergenceError`
+is raised. Validity: ε/D_h < 0.05 (checked in the configuration) and Re ≤ 10⁸ (warning above).
+
+### 4.5 Pressure drop (eqs. 9, 11)
+
+All terms are positive for a pressure decrease in upward flow:
+
+    ΔP_fric = Σ_cells f Δz / D_h · ρu²/2
+    ΔP_local = K_in ρ₀u₀²/2 + K_out ρ_N u_N²/2 + Σ_grids K_grid ρ_c u_c²/2
+    ΔP_elev = Σ_cells ρ g Δz
+
+- **Pressure convention:** the system pressure P is the *inlet plenum* pressure.
+  - p(0) = P − ΔP_in.
+  - Each face pressure drops by the cell's friction, elevation and grid terms.
+  - The outlet-plenum pressure is p(L) − ΔP_out.
+- **Spacer grids:** if no positions are configured, the grids are placed evenly at (i + ½)L/n.
+  Each grid uses the ρu² of the cell that contains it.
+- **Hydrostatic head:** included in ΔP_total as specified. It is not a frictional loss.
+
+Reference case (constant properties): u = 4.702 m/s, Re = 4.47 × 10⁵, Nu = 725.0,
+h = 34 472 W/(m²·K), f = 0.01491, and ΔP = 37.19 (friction) + 12.04 (local) + 26.06 (elevation)
+= 75.29 kPa. See `artifacts/phase-04/hydraulics_reference.md`.
