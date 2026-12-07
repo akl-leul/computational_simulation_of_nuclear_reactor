@@ -33,6 +33,7 @@ Run and fix (max 3 attempts per failing item; then report honestly):
 ruff check . && ruff format --check .
 mypy src
 pytest -q --cov=radtherm --cov-report=term-missing
+coverage report --include="src/radtherm/physics/*,src/radtherm/solver/*" --fail-under=90
 ```
 - GUI tests: `QT_QPA_PLATFORM=offscreen`; 3D tests: PyVista off-screen.
 - Plots / 3D / GUI screens → save to `artifacts/phase-NN/`.
