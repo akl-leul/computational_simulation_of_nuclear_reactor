@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 09 — Blueprint Engineering Drawings
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -18,7 +18,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
-| 09 | Blueprint Engineering Drawings | 🔄 PLAN | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
+| 09 | Blueprint Engineering Drawings | 🔄 EXECUTE | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ⏳ | — |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
@@ -76,6 +76,10 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   steady-only; gallery git-ignored; verification figures moved to the shared style; Phase 06
   script untouched.
 - 2026-12-07 — Phase 08 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-08`. Not pushed.
+- 2026-12-07 — Phase 09 plan `GO` with defaults: illustrative constants for plenum/spring/end caps/
+  pellet height; broken longitudinal view; standard 17×17 guide-tube pattern (VERIFY); static
+  redrawable flow overlay (`flow_phase`); simulated rod next to the centre; sheets git-ignored;
+  title-block date defaults to today (fixed in tests).
 
 ## Phase reports
 
