@@ -18,7 +18,7 @@ import math
 from pathlib import Path
 
 from PySide6.QtCore import QElapsedTimer, QObject, Qt, QTimer, Signal
-from PySide6.QtGui import QCloseEvent
+from PySide6.QtGui import QCloseEvent, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QHBoxLayout,
@@ -244,9 +244,10 @@ class FlowTab(QWidget):
         self.z_slider.sliderReleased.connect(self._jump_z)
         self.timeline.markerClicked.connect(self.jump_to_event)
         self.timeline.scrubbed.connect(self.scrub)
-        cursor.resultChanged.connect(lambda _: self.rebuild())
+        self.stale = True
+        cursor.resultChanged.connect(lambda _: self._result_changed())
         cursor.timeChanged.connect(self._cursor_moved)
-        self.rebuild()
+        self._result_changed()
 
     # -- building -----------------------------------------------------------------------------
     @property
@@ -254,8 +255,21 @@ class FlowTab(QWidget):
         """Playback speed from the slider."""
         return speed_from_slider(self.speed_slider.value())
 
+    def _result_changed(self) -> None:
+        """Rebuild now if visible, else when the tab is next shown (scenes take ~2 s)."""
+        self.stale = True
+        if self.isVisible():
+            self.rebuild()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Build a stale scene when the tab becomes visible."""
+        super().showEvent(event)
+        if self.stale:
+            self.rebuild()
+
     def rebuild(self) -> None:
         """New scene and animation for the cursor's result."""
+        self.stale = False
         self._end_modes()
         self.timer.stop()
         if self.animation is not None:

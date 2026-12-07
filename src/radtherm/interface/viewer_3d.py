@@ -21,7 +21,7 @@ from typing import Any
 import numpy as np
 import pyvista as pv
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QGuiApplication, QImage, QPixmap, QResizeEvent
+from PySide6.QtGui import QGuiApplication, QImage, QPixmap, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -227,13 +227,27 @@ class Viewer3D(QWidget):
             lambda v: self._apply(lambda s: s.set_axial_scale(float(v)))
         )
         self.quality_box.currentIndexChanged.connect(lambda *_: self.rebuild())
-        cursor.resultChanged.connect(lambda _: self.rebuild())
+        self.stale = True
+        cursor.resultChanged.connect(lambda _: self._result_changed())
         cursor.timeChanged.connect(lambda t: self._apply(lambda s: s.set_time(t)))
-        self.rebuild()
+        self._result_changed()
 
     # -- public -------------------------------------------------------------------------------
+    def _result_changed(self) -> None:
+        """Rebuild now if visible, else when the tab is next shown (scenes take ~2 s)."""
+        self.stale = True
+        if self.isVisible():
+            self.rebuild()
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Build a stale scene when the tab becomes visible."""
+        super().showEvent(event)
+        if self.stale:
+            self.rebuild()
+
     def rebuild(self) -> None:
         """New scene for the cursor's result (or clear)."""
+        self.stale = False
         result: Result | None = self.time_cursor.result
         self.empty.setVisible(result is None)
         self.host.plotter.clear()
