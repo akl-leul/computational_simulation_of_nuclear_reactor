@@ -51,3 +51,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   HUD of computed values, mini-map and T_b sparkline; fly-through camera; guided tour with
   captions from the results; MP4 / GIF recorder and scaled PNG; animated 2D flow schematic;
   flow demo script with an fps benchmark.
+- Phase 12: PySide6 desktop GUI (`radtherm-gui`): parameter dock with presets and live
+  validation, threaded runs with pause / cancel, Summary dashboard, 2D plots, live blueprint,
+  interactive 3D view (static fallback without OpenGL), Flow tab with Ride the Flow HUD and
+  timeline, Data Table, exports (CSV, JSON, Excel, PNG 1/2/4×, blueprint PDF, MP4, results
+  folder), About dialog; Qt-free GUI services layer; `openpyxl` dependency.

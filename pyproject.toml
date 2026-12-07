@@ -37,6 +37,7 @@ dependencies = [
     "tomli-w>=1.0",
     "imageio>=2.33",
     "imageio-ffmpeg>=0.4.9",
+    "openpyxl>=3.1",
 ]
 
 [project.optional-dependencies]
@@ -130,7 +131,11 @@ markers = [
     "render3d: requires PyVista off-screen rendering",
     "verification: numerical verification check (V1-V10)",
 ]
-filterwarnings = ["error::DeprecationWarning:radtherm.*"]
+filterwarnings = [
+    "error::DeprecationWarning:radtherm.*",
+    # matplotlib's own Qt backend (third party, not our code)
+    "ignore:Enum value .*AA_UseHighDpiPixmaps.* is marked as deprecated:DeprecationWarning",
+]
 
 # ---------------------------------------------------------------- coverage
 [tool.coverage.run]

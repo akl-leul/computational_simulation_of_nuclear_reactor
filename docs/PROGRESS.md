@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 12 — Desktop GUI (PySide6)
-**Current step:** PLAN
+**Current step:** REPORT (READY FOR REVIEW)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -21,7 +21,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
-| 12 | Desktop GUI (PySide6) | 🔄 PLAN | [phase-12-gui.md](phases/phase-12-gui.md) |
+| 12 | Desktop GUI (PySide6) | 🟡 ready for review | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ⏳ | — |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
@@ -99,6 +99,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Phase 11 `APPROVED` with its deviations (profile test by adaptive quadrature at
   1e-6; HUD u is the cell value; GIF rendered at 1280×720 and downsampled; ASCII on-screen text for
   "mass flow" / "to"); merged into local `main` (`--no-ff`), tagged `phase-11`. Not pushed.
+- 2026-12-07 — Phase 12 plan `GO` with defaults Q1–Q7: plan from the exit criteria (proposal
+  §10.1/10.4 not available); static 3D fallback for offscreen GUI tests, native screenshots by
+  script; `openpyxl` as a main dependency; Pause / Cancel disabled for steady runs; separate
+  scenes for the 3D and Flow tabs; the Summary tab is the dashboard; MP4 export on the GUI thread
+  in timer chunks.
 
 ## Phase reports
 
@@ -1290,3 +1295,102 @@ Reviewers:
 - Mulisa T. Chali: test coverage, the demo integration test.
 
 Next phase:       Phase 12 — Desktop GUI (PySide6)
+
+## Phase 12 — Desktop GUI (PySide6) — READY FOR REVIEW
+
+Delivered:
+- `services/` (Qt-free, so the GUI reaches the core only through services):
+  - `parameters.py`: one `FieldSpec` per editable field (display units, SI conversion through
+    `utils.units`), `case_values` / `build_case`, and `validate`, which maps pydantic errors to
+    field keys.
+  - `presets.py` (`PresetService`), `types.py` (core types re-exported for the GUI).
+  - `figures.py` (the 2D plot catalogue), `export_service.py` (CSV, JSON, Excel, PNG at 1/2/4×,
+    blueprint PDF, full results folder).
+  - `simulation_service.py`: `run(case, mode, progress, cancel)`.
+- `interface/`:
+  - `main_window.py`: parameter dock (preset, panel, run controls); six tabs on one shared time
+    cursor; File / Export / View / Help menus; status bar; error dialogs; About dialog
+    (disclaimer, "not CFD", team credits).
+  - `parameters.py` (live validation, 150 ms debounce, invalid fields marked) and
+    `simulation_controls.py` (Run / Pause / Resume / Cancel / Reset, progress).
+  - `workers.py`: `RunController` / `SimulationWorker` on a QThread. Pause blocks inside the
+    solver's progress callback; Cancel returns a partial transient result.
+  - `dashboard.py` (Summary: animated schematic, metric cards, correlations, warnings),
+    `plot_widgets.py`, `results_view.py` (time cursor, slider, Data Table), `blueprint_view.py`.
+  - `viewer_3d.py`: interactive QtInteractor on a desktop, static off-screen fallback (labelled)
+    elsewhere.
+  - `flow_view.py`, `hud_overlay.py`, `timeline_bar.py`: Flow tab with playback, Ride /
+    Fly-through / Guided tour, the HUD panel, the event timeline, and MP4 recording in timer
+    chunks with a progress dialog.
+  - `resources/` (`app.qss`, `radtherm.svg`).
+- `app.py`: `radtherm-gui` sets up logging, a light Fusion palette, the stylesheet, an excepthook
+  (log + dialog) and loads `pwr_reference`.
+- `scripts/phase12_screenshots.py` (native platform; grabs only RADTHERM's own widgets).
+- Tests: `tests/unit/services/` and `tests/gui/` (pytest-qt, offscreen), plus the extended
+  architecture test.
+
+Tests: 686 passed / 1 skipped (CoolProp not installed, as before); coverage 96 % (core
+physics/solver 99 %). The GUI tests take 71 s and the full suite 131 s on this machine.
+Lint / types: ruff ✅ (check + format)  mypy --strict ✅ (110 files)
+
+Numerical / behaviour checks:
+
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| display → SI → display, every spec, all 3 presets | exact | exact (==) | ✅ |
+| Values rebuild the preset case | equal | equal | ✅ |
+| Every editable case field has exactly one spec (all 5 scenario kinds) | complete | complete | ✅ |
+| Error mapping: r_ci ≤ R_f, pitch ≤ 2 r_co, ṁ = 0, T_in ≥ T_sat | named fields | named fields | ✅ |
+| Preset `low_flow` in the editors | 1e-12 rel | equal | ✅ |
+| Summary cards = `ResultSummary` (formatted) | exact strings | equal | ✅ |
+| Data Table rows (steady) | N_z = 50 | 50 | ✅ |
+| Event loop runs during a run (0 ms timer) | ticks > 0 | yes | ✅ |
+| Progress while paused (300 ms hold) | no new steps | none | ✅ |
+| Cancel → partial result, `completed = False`, buttons follow the state | yes | yes | ✅ |
+| Results folder from the GUI = `ExportService.results_folder` file list | names exact | equal (14 files, steady) | ✅ |
+| MP4 frames = `record_frames()` (steady transit) | exact | equal | ✅ |
+| Blueprint pitch 12.6 → 13.0 mm redraws the label | "13.000 mm" | present | ✅ |
+| Static 3D: camera preset / cutaway change the image | differs | differs | ✅ |
+| Timeline marker click → cursor at the event time | exact | equal | ✅ |
+| Ride HUD panel text = `hud_lines` | exact | equal | ✅ |
+
+Timings (this laptop, informal): steady run 0.01 s; 30 s transient (300 steps) 0.9 s; static 3D
+frame about 42 ms (about 23 fps); 3D scene build about 2 s; steady results folder 3.2–3.7 s.
+
+Artifacts (`artifacts/phase-12/`, native platform, real interactive 3D):
+- `00_start.png`, `steady_1_summary.png` … `steady_6_data_table.png`.
+- `steady_ride_the_flow.png`, `transient_1_summary.png` … `transient_6_data_table.png` (mass-flow
+  step ×0.8 at 5 s, shown at t = 15 s), `about.png`.
+- Development renders in `dev/`.
+
+Known issues:
+- **Thread code not counted by coverage.** `SimulationWorker.run` executes on a QThread that
+  coverage does not trace (workers.py 82 %). It is exercised by the run / pause / cancel tests.
+- **Interactive frame rate in the window was not measured.** Only the static fallback was timed.
+- **Summary schematic labels can be clipped** at narrow widths ("outlet 331.5 °" in the
+  screenshots); Phase 13 polish.
+- **Ride the Flow camera** at 1:1 scale fills most of the view with the rod surface (Phase 11
+  camera, unchanged here).
+- Error wording per error type is Phase 13, as planned.
+
+Deviations from plan:
+- The Ride HUD is a Qt panel beside the 3D view, not drawn over it (an overlay on a GL widget
+  does not composite reliably).
+- The blueprint overlay in the GUI is static: no arrow animation, because a sheet redraw takes
+  about 0.4 s.
+- Fly-through is disabled in the static fallback (it needs keyboard input in the render window).
+- The transient MP4 is recorded at 1× speed, so the video length equals the run time.
+- 3D and Flow scenes are built lazily when their tab is shown (2 s each).
+- The static fallback runs at about 23 fps, below the 30 fps animation timer.
+- Additions not in the plan: a View → Temperature unit menu (°C / K) for Summary and 2D Plots;
+  forcing a light Fusion palette (a dark Windows theme made the text unreadable).
+- Fix made while testing: the worker thread's `quit` uses a direct connection. Before, `wait()`
+  on the GUI thread blocked until its 60 s timeout. Hidden 3D tabs now ignore time-cursor
+  changes until they are rebuilt (a steady scene raised on a transient time).
+- `tests/unit/test_cli.py::test_gui_placeholder` checked the Phase 00 placeholder exit code,
+  which this phase replaces by design. It is replaced by a check that importing `radtherm.app`
+  loads no Qt; `main()` itself is tested in `tests/gui/test_main_window.py`.
+- pytest filter for one third-party warning (matplotlib's Qt backend uses a deprecated Qt
+  enum).
+
+Next phase:       Phase 13 — Hardening & Polish

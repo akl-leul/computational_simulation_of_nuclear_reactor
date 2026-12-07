@@ -1,6 +1,6 @@
 # Phase 12 — Desktop GUI (PySide6)
 
-**Status:** PLAN, waiting for `GO`
+**Status:** 🟡 READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q7)
 **Branch (on GO):** `phase/12-gui`
 **Owner (review):** Leul A. Kassahun (main window, services, workers, export, app bootstrap) ·
 Siyam S. Buzuneh (plot widgets, 3D viewer, Flow tab, HUD overlay, timeline bar) · Mulisa T.

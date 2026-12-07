@@ -60,10 +60,14 @@ class RideTheFlow:
         animation: The running flow animation.
         particle: Index of the particle to ride (default: the most upstream particle near the
             middle of the water gap).
+        text_hud: Draw the HUD text inside the 3D view (the GUI shows it in a Qt panel instead).
     """
 
-    def __init__(self, animation: FlowAnimation, particle: int | None = None) -> None:
+    def __init__(
+        self, animation: FlowAnimation, particle: int | None = None, *, text_hud: bool = True
+    ) -> None:
         self.animation = animation
+        self.text_hud = text_hud
         self.plotter: Any = animation.plotter
         ps = animation.particles
         if particle is None:
@@ -227,14 +231,15 @@ class RideTheFlow:
 
     # -- HUD drawing --------------------------------------------------------------------------
     def _add_hud(self) -> None:
-        self._hud_actor = self.plotter.add_text(
-            "",
-            position=HUD_POSITION,
-            viewport=True,
-            font_size=TEXT_SIZE,
-            color=TEXT_COLOR,
-            name="ride_hud",
-        )
+        if self.text_hud:
+            self._hud_actor = self.plotter.add_text(
+                "",
+                position=HUD_POSITION,
+                viewport=True,
+                font_size=TEXT_SIZE,
+                color=TEXT_COLOR,
+                name="ride_hud",
+            )
         length = self.animation.flow.length_m
         minimap = pv.Chart2D(size=MINIMAP_SIZE, loc=MINIMAP_LOC, x_label="", y_label="z (m)")
         minimap.line([0.0, 0.0], [0.0, length], color="#B8BCC2", width=4.0)
