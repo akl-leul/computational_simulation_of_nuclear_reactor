@@ -1,0 +1,12 @@
+# Placeholder: the Windows installer build (PyInstaller + Inno Setup) is implemented in Phase 14.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Release pipeline is implemented in Phase 14."
