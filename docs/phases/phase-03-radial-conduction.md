@@ -1,6 +1,6 @@
 # Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding)
 
-**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q5)
+**Status:** ✅ APPROVED 2026-12-07 — merged to `main`, tag `phase-03` (plan approved 2026-12-07 with default answers to Q1–Q5)
 **Branch (on GO):** `phase/03-radial-conduction`
 **Owner (review):** Geleta S. Jarso (physics) · Mulisa T. Chali (solver, verification) ·
 Siyam S. Buzuneh (artifact figure)
