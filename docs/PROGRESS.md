@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 12 — Desktop GUI (PySide6)
-**Current step:** REPORT (READY FOR REVIEW)
+**Current phase:** Phase 13 — Hardening & Polish
+**Current step:** PLAN
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -21,7 +21,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
-| 12 | Desktop GUI (PySide6) | 🟡 ready for review | [phase-12-gui.md](phases/phase-12-gui.md) |
+| 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ⏳ | — |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
@@ -104,6 +104,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   script; `openpyxl` as a main dependency; Pause / Cancel disabled for steady runs; separate
   scenes for the 3D and Flow tabs; the Summary tab is the dashboard; MP4 export on the GUI thread
   in timer chunks.
+- 2026-12-07 — Phase 12 `APPROVED` with its deviations (Ride HUD panel beside the view; static
+  blueprint overlay; Fly-through off in the static fallback; transient MP4 at 1×; lazy 3D / Flow
+  scenes; static fallback about 23 fps; added °C / K menu and forced light Fusion palette;
+  placeholder GUI test replaced); merged into local `main` (`--no-ff`), tagged `phase-12`.
+  Not pushed.
 
 ## Phase reports
 
@@ -1296,7 +1301,7 @@ Reviewers:
 
 Next phase:       Phase 12 — Desktop GUI (PySide6)
 
-## Phase 12 — Desktop GUI (PySide6) — READY FOR REVIEW
+## Phase 12 — Desktop GUI (PySide6) — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `services/` (Qt-free, so the GUI reaches the core only through services):
