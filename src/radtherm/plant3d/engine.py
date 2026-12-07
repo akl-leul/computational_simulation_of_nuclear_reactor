@@ -1,0 +1,297 @@
+"""The process-wide Panda3D engine: one ShowBase, one render window (embedded, off-screen or own).
+
+Panda3D allows a single ``ShowBase`` per process. :func:`get_engine` creates it on first use, with
+no window, and :meth:`Engine.open` opens the one render target:
+
+* ``"embedded"``: a child of a native window handle (the Qt widget's ``winId``, ADR-0004);
+* ``"offscreen"``: an off-screen buffer (tests, screenshots, MP4 frames);
+* ``"window"``: Panda3D's own top-level window (the fallback when embedding fails).
+
+The caller drives frames with :meth:`Engine.step` (a ``QTimer`` in the Qt view, a loop in
+scripts). simplepbr updates its shader inputs from tasks, so a frame is always a task-manager step.
+
+Owner: Leul A. Kassahun.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any, Literal
+
+import numpy as np
+
+import radtherm.plant3d  # noqa: F401  (loads the C++ runtime before Panda3D)
+from radtherm.utils.exceptions import ExportError, PlantRuntimeError
+
+__all__ = ["Engine", "EngineInfo", "FrameStats", "WindowMode", "get_engine"]
+
+_log = logging.getLogger(__name__)
+
+WindowMode = Literal["embedded", "offscreen", "window"]
+
+_PRC = """
+window-type none
+load-display pandagl
+print-pipe-types false
+audio-library-name null
+sync-video false
+framebuffer-multisample true
+multisamples 4
+textures-power-2 none
+notify-level-glgsg error
+notify-level-display error
+"""
+_FRAME_HISTORY = 600
+_PBR_TASK = "simplepbr update"
+_PERCENTILE_P95 = 95.0
+_MS_PER_S = 1000.0
+
+
+@dataclass(frozen=True)
+class EngineInfo:
+    """What the engine runs on (for logs, the self-test and the performance report)."""
+
+    mode: WindowMode
+    renderer: str
+    gl_version: str
+    size: tuple[int, int]
+    pbr: bool
+    shadows: bool
+
+
+@dataclass(frozen=True)
+class FrameStats:
+    """Frame-time statistics over the recent frames (ms)."""
+
+    frames: int
+    p50_ms: float
+    p95_ms: float
+
+    @property
+    def fps_p50(self) -> float:
+        """Frames per second at the median frame time."""
+        return _MS_PER_S / self.p50_ms if self.p50_ms > 0.0 else 0.0
+
+
+class Engine:
+    """Wrapper around the process's ShowBase. Use :func:`get_engine`."""
+
+    def __init__(self) -> None:
+        from panda3d.core import loadPrcFileData
+
+        loadPrcFileData("radtherm", _PRC)
+        from direct.showbase.ShowBase import ShowBase
+
+        self.base: Any = ShowBase()
+        self.info: EngineInfo | None = None
+        self.pipeline: Any = None
+        self._frame_times: deque[float] = deque(maxlen=_FRAME_HISTORY)
+        self._last: float | None = None
+        self._busy = False
+
+    # -- window ---------------------------------------------------------------------------
+    @property
+    def is_open(self) -> bool:
+        """Whether a render target is open."""
+        return self.base.win is not None
+
+    def open(
+        self,
+        mode: WindowMode,
+        size: tuple[int, int],
+        *,
+        parent_handle: int | None = None,
+        pbr: bool = True,
+        shadows: bool = True,
+        msaa: Literal[0, 2, 4, 8, 16] = 4,
+    ) -> EngineInfo:
+        """Open the render target and set up the PBR pipeline.
+
+        Args:
+            mode: Embedded in ``parent_handle``, off-screen buffer, or own window.
+            size: Width, height (px).
+            parent_handle: Native window handle (required for ``"embedded"``).
+            pbr: Use simplepbr (False: Panda3D's fixed-function shading, for very old GPUs).
+            shadows: Shadow mapping for the sun (needs ``pbr``).
+            msaa: Multisample count (0 disables).
+
+        Raises:
+            PlantRuntimeError: If a target is already open, the arguments do not fit, or the
+                graphics driver refuses the window.
+        """
+        from panda3d.core import WindowProperties
+
+        if self.is_open:
+            raise PlantRuntimeError("the 3D engine already has a window; close it first")
+        if mode == "embedded" and parent_handle is None:
+            raise PlantRuntimeError("an embedded 3D view needs the parent window handle")
+        width, height = max(1, int(size[0])), max(1, int(size[1]))
+        props = WindowProperties()
+        props.setSize(width, height)
+        if mode == "embedded":
+            props.setParentWindow(int(parent_handle or 0))
+            props.setOrigin(0, 0)
+            props.setUndecorated(True)
+        elif mode == "window":
+            props.setTitle("RADTHERM — Power Plant")
+        kind = "offscreen" if mode == "offscreen" else "onscreen"
+        if not self.base.openDefaultWindow(props=props, type=kind) or self.base.win is None:
+            raise PlantRuntimeError(f"the graphics driver refused a {mode} 3D window")
+        self.base.disableMouse()
+        if msaa:
+            from panda3d.core import AntialiasAttrib
+
+            self.base.render.setAntialias(AntialiasAttrib.MMultisample)
+        use_shadows = False
+        if pbr:
+            import simplepbr
+
+            try:
+                self.pipeline = simplepbr.init(
+                    enable_shadows=shadows, use_normal_maps=False, msaa_samples=msaa
+                )
+            except Exception as exc:  # simplepbr / Panda3D raise plain Exception
+                regions = [str(r.getCamera()) for r in self.base.win.getDisplayRegions()]
+                self.close()
+                raise PlantRuntimeError(
+                    f"the PBR pipeline could not start on the {mode} window: {exc} "
+                    f"(camera {self.base.cam}, display regions {regions})"
+                ) from exc
+            use_shadows = shadows
+        gsg = self.base.win.getGsg()
+        self.info = EngineInfo(
+            mode=mode,
+            renderer=str(gsg.getDriverRenderer()) if gsg else "unknown",
+            gl_version=str(gsg.getDriverVersion()) if gsg else "unknown",
+            size=(width, height),
+            pbr=pbr,
+            shadows=use_shadows,
+        )
+        _log.info("3D engine open: %s", self.info)
+        return self.info
+
+    def resize(self, size: tuple[int, int]) -> None:
+        """Follow the host widget's size (embedded / own window)."""
+        from panda3d.core import WindowProperties
+
+        if not self.is_open or self.info is None or self.info.mode == "offscreen":
+            return
+        props = WindowProperties()
+        props.setSize(max(1, int(size[0])), max(1, int(size[1])))
+        self.base.win.requestProperties(props)
+
+    def close(self) -> None:
+        """Close the render target (the ShowBase itself lives on for the process)."""
+        self._busy = True  # no frame may start while the pipeline is torn down
+        try:
+            self._close()
+        finally:
+            self._busy = False
+
+    def _close(self) -> None:
+        if self.pipeline is not None:
+            # simplepbr keeps a filter manager (off-screen buffers bound to the camera) and an
+            # update task; both must go before the window, or a reopened window cannot use PBR
+            self.pipeline._filtermgr.cleanup()
+            self.base.taskMgr.remove(_PBR_TASK)
+            self.base.render.clearShader()
+            self.base.render.clearMaterial()
+        if self.is_open:
+            self.base.closeWindow(self.base.win)
+            self.base.win = None
+            self.base.graphicsEngine.renderFrame()
+        self.pipeline = None
+        self.info = None
+        self._frame_times.clear()
+        self._last = None
+
+    # -- frames ---------------------------------------------------------------------------
+    def step(self) -> None:
+        """Run one task-manager step (renders one frame) and record its time.
+
+        Re-entrant calls are ignored: an embedded Panda3D window pumps Windows messages during
+        its step, which can run a Qt timer that asks for another step.
+        """
+        if self._busy or not self.is_open:
+            return
+        self._busy = True
+        try:
+            self.base.taskMgr.step()
+        finally:
+            self._busy = False
+        now = time.perf_counter()
+        if self._last is not None:
+            self._frame_times.append(now - self._last)
+        self._last = now
+
+    def reset_stats(self) -> None:
+        """Forget the recorded frame times."""
+        self._frame_times.clear()
+        self._last = None
+
+    def stats(self) -> FrameStats:
+        """Median and 95th-percentile frame time of the recent frames."""
+        if not self._frame_times:
+            return FrameStats(0, 0.0, 0.0)
+        ms = np.asarray(self._frame_times) * _MS_PER_S
+        return FrameStats(
+            frames=len(ms),
+            p50_ms=float(np.percentile(ms, 50.0)),
+            p95_ms=float(np.percentile(ms, _PERCENTILE_P95)),
+        )
+
+    def frame_rgb(self) -> np.ndarray[Any, np.dtype[np.uint8]]:
+        """The current frame of an **off-screen** view as an ``(h, w, 3)`` uint8 array.
+
+        On-screen views (embedded or own window) are never read back: OpenGL leaves pixels
+        undefined where the window is covered, and on Windows such a read returns whatever the
+        screen shows there, which can be another program. Images for reports, tests, the MP4 tour
+        and the Qt mirror therefore always come from an off-screen buffer.
+
+        Raises:
+            ExportError: If no off-screen view is open or no image comes back.
+        """
+        if not self.is_open or self.info is None:
+            raise ExportError("no 3D view is open")
+        if self.info.mode != "offscreen":
+            raise ExportError(
+                "on-screen 3D views are not read back (they could contain other screen content); "
+                "use an off-screen view for images"
+            )
+        tex = self.base.win.getScreenshot()
+        if tex is None or not tex.hasRamImage():
+            raise ExportError("the 3D view returned no image")
+        data = np.frombuffer(tex.getRamImageAs("RGB"), dtype=np.uint8)
+        h, w = tex.getYSize(), tex.getXSize()
+        return np.flipud(data.reshape(h, w, 3)).copy()
+
+    def screenshot(self, path: Path) -> Path:
+        """Save the current frame as an image (format from the suffix); see :meth:`frame_rgb`.
+
+        Raises:
+            ExportError: If nothing is open or the file cannot be written.
+        """
+        import imageio.v3 as iio
+
+        rgb = self.frame_rgb()
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            iio.imwrite(path, rgb)
+        except (OSError, ValueError) as exc:
+            raise ExportError(f"could not write {path}: {exc}") from exc
+        return path
+
+
+_engine: Engine | None = None
+
+
+def get_engine() -> Engine:
+    """The process-wide engine (created on first call, with no window)."""
+    global _engine
+    if _engine is None:
+        _engine = Engine()
+    return _engine
