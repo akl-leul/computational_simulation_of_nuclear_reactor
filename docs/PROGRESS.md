@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 05 — Coolant Energy & Coupled Steady-State Solver
-**Current step:** EXECUTE
+**Current step:** REPORT — awaiting `APPROVED`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -14,7 +14,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
-| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 EXECUTE | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
+| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 REVIEW | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ⏳ | — |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
@@ -433,3 +433,97 @@ Reviewers:
 - Mulisa T. Chali: the new tests and V10.
 
 Next phase:       Phase 05 — Coolant Energy & Coupled Steady-State Solver
+
+---
+
+## Phase 05 — Coolant Energy & Coupled Steady-State Solver — READY FOR REVIEW
+
+Delivered:
+- `physics/coolant_energy.py`: steady first-order upwind (donor-cell) march of eq. 7 with
+  cellwise c_p and a T_sat check; `enthalpy_rise_W`.
+- `solver/spatial_grid.py`: `axial_faces`, `build_mesh(case) -> (Mesh, RadialGrid)`.
+- `solver/convergence.py`: `ConvergenceMonitor` (residual history, `ConvergenceError` with the last
+  residuals), `relax`, `max_abs_change`.
+- `solver/coupling.py`: exact cell q''', `CoupledContext` / `CoupledState`, `coupled_evaluation`
+  (hydraulics → radial solves of all slices → wall heat → coolant march).
+- `solver/steady.py`: `SteadySolver` / `solve_steady` (Picard, under-relaxation of T_b, logging,
+  `SteadyResult` + `ResultSummary`, wall-above-T_sat warning, CoolProp fallback warning).
+- `domain/results.py`: new `SteadyResult` fields (`T_bulk_faces_K`, `linear_heat_rate_W_m`,
+  `nusselt`, `prandtl`, `friction_factor`, `regimes`, `saturation_temperature_K`,
+  `property_provider`).
+- `validation/analytical.py`: `coolant_temperature_sine_K` (V3); `validation/conservation.py`:
+  `steady_energy_balance` (V4).
+- `io/export.py` (CSV: axial, faces, fuel, clad; JSON summary), `services/simulation_service.py`,
+  `cli.py`: `radtherm run --config X | --preset NAME --mode steady --out DIR`.
+- Tests: `tests/unit/physics/test_coolant_energy.py`, `tests/unit/solver/test_convergence.py`,
+  `test_coupling.py`, `test_steady.py`, `tests/unit/io/test_export.py`,
+  `tests/integration/test_cli_steady.py`, `tests/verification/test_v3_coolant.py`,
+  `test_v4_energy_balance.py`, `test_v9_coupled_limits.py`; helpers in `tests/steady_case.py`.
+- `docs/theory.md` §5; `scripts/phase05_steady_profiles.py`.
+
+Tests:            385 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed), coverage
+                  99.81 % (core physics/solver coverage 100 %)
+Lint / types:     ruff ✅  mypy --strict ✅
+
+Numerical checks:
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| V3 face T_b vs analytical (max error / coolant rise) | < 0.5 % | 4.0e-14 | — | ✅ |
+| V3b cell T_b vs analytical at cell centres, rel. in K | < 0.5 % | 1.06e-3 (0.106 %) | — | ✅ |
+| V3b cell T_b, error / rise (info, first-order offset) | ≈ π/200 = 1.571 % | 1.57 % | — | info |
+| Axial order of cell T_b (N_z 25/50/100/200) | ≈ 1 (0.9–1.1) | 0.999 / 1.000 / 1.000 | — | ✅ |
+| V4 energy balance, reference | < 0.1 % | 4.1e-14 | — | ✅ |
+| V4 property test (ṁ, q', T_in, 3 shapes; 25 cases) | < 1e-10 | passes | — | ✅ |
+| T_out (reference) | 604.633636 K | 604.633636 K | < 1e-12 rel | ✅ |
+| Each slice = standalone Phase 03 radial solve | < 1e-9 K | 0.0 K | — | ✅ |
+| V9 q' = 0 → all T = T_in | < 1e-9 K | 5.9e-12 K | — | ✅ |
+| V9 h × 1e6 → T_w − T_b | < 1e-3 K | 2.7e-5 K | — | ✅ |
+| Picard, constant properties | converges | 2 iterations, residual 3.2e-12 K | — | ✅ |
+| Picard, T-dependent test provider, ω = 1 vs ω = 0.5 | same solution < 1e-5 K | 7 vs 22 iterations, 4.4e-7 K | — | ✅ |
+| Picard through `CoolPropProperties` (fake module) | equals the direct provider | < 1e-9 K | — | ✅ |
+| max_iter = 1 | `ConvergenceError` | raised with diagnostics | — | ✅ |
+| Steady runtime, default mesh (30 + 8 radial × 50 axial) | < 1 s | 4.4 ms (median of 20) | — | ✅ |
+
+Reference results (pwr_reference, constant properties): T_out 331.48 °C, max fuel T 1305.2 °C
+(1578.4 K), average fuel T 708.0 °C, max clad T 376.1 °C, ΔP 75.29 kPa.
+
+Artifacts:        `artifacts/phase-05/steady_axial_profiles.png`, `convergence_history.png`,
+                  `steady_summary.md` (git-ignored; regenerate with
+                  `python scripts/phase05_steady_profiles.py`).
+
+Known issues:
+- **The reference case raises the wall-saturation warning.** The cladding wall reaches 618.97 K,
+  1.03 K above T_sat = 617.94 K, in 8 cells around z ≈ 2.3–2.8 m. This is plausible for a PWR
+  hot spot (local subcooled boiling), which the single-phase model does not represent. As planned
+  (Q5) it is a result warning, not an error. Geleta/Imran may want to check this against the
+  preset values (h, q'_avg, ṁ).
+- With T-dependent properties, c_p is lagged cellwise (eq. 7 c_p form, plan Q3). The energy
+  balance is consistent with that form by construction. It is not an enthalpy balance.
+- The CoolProp path is still verified only with a fake module (CoolProp is not installed here or
+  in CI).
+- Still open: preset value verification (Geleta/Imran).
+
+Deviations from plan:
+- `tests/unit/test_cli.py::test_run_not_implemented` (the Phase 00 placeholder test for `run`) was
+  replaced by `test_run_transient_not_implemented`. Steady `run` is now implemented, as this phase
+  requires, so the placeholder contract no longer applies.
+- `pandas.*` was added to mypy's third-party `ignore_missing_imports` list (no stubs installed).
+- With zero generated power the relative energy balance is undefined. A named absolute tolerance
+  (`ZERO_POWER_ABS_TOL_W = 1e-6 W`) treats round-off-level convected power as a perfect balance,
+  in both the solver summary and `validation.conservation`.
+- A bug found by the tests was fixed in this phase: the solver initially logged only the
+  provider-fallback warning, not the other result warnings.
+- `--log-level` CLI option added. The radial Picard check uses the final `T_b` from the march
+  (the solids were solved with the previous iterate, within the tolerance).
+
+Reviewers:
+- Mulisa T. Chali: `solver/convergence.py`, `coupling.py`, `steady.py`, `spatial_grid.py`,
+  `validation/*`, `tests/verification/test_v3_*`, `test_v4_*`, `test_v9_coupled_limits.py`.
+- Imran N. Abajebal: `physics/coolant_energy.py`, and the wall-above-T_sat result for the reference
+  case.
+- Leul A. Kassahun: `cli.py`, `services/simulation_service.py`, `io/export.py`,
+  `tests/integration/test_cli_steady.py`.
+- Siyam S. Buzuneh: `docs/theory.md` §5, `scripts/phase05_steady_profiles.py` and the figures.
+
+Next phase:       Phase 06 — Transient Solver
