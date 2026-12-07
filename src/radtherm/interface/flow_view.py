@@ -432,8 +432,13 @@ class FlowTab(QWidget):
             return math.ceil(span / (TRANSIENT_RECORD_SPEED * FRAME_DT_S))
         return math.ceil(anim.snapshot.transit_time_s / (anim.speed * FRAME_DT_S))
 
-    def start_recording(self, path: Path) -> RecordingJob | None:
-        """Start an MP4 recording of the view (None if there is nothing to record)."""
+    def start_recording(self, path: Path, n_frames: int | None = None) -> RecordingJob | None:
+        """Start an MP4 recording of the view (None if there is nothing to record).
+
+        Args:
+            path: Output MP4.
+            n_frames: Frames to record; default :meth:`record_frames` (the self-test uses a few).
+        """
         anim = self.animation
         if anim is None:
             return None
@@ -442,7 +447,7 @@ class FlowTab(QWidget):
             anim.set_speed(TRANSIENT_RECORD_SPEED)
             anim.set_time(float(anim.flow.times_s[0]))
             anim.loop = False
-        job = RecordingJob(self, path, self.record_frames())
+        job = RecordingJob(self, path, self.record_frames() if n_frames is None else n_frames)
         job.finished.connect(lambda _: self._recording_done())
         job.cancelled.connect(self._recording_done)
         job.failed.connect(lambda _: self._recording_done())
