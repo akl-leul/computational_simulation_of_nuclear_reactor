@@ -34,3 +34,15 @@ def test_independent_check_requirements() -> None:
     )
     with pytest.raises(ValueError, match="every step"):
         transient_energy_balance(sparse_out)
+
+
+def test_independent_check_needs_constant_properties(monkeypatch: pytest.MonkeyPatch) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "CoolProp", None)
+    monkeypatch.setitem(sys.modules, "CoolProp.CoolProp", None)
+    res = solve_transient(
+        modified(**{"numerics.end_time_s": 0.5, "materials.coolant.model": "coolprop"})
+    )
+    with pytest.raises(ValueError, match="constant coolant properties"):
+        transient_energy_balance(res)

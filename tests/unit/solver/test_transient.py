@@ -113,9 +113,19 @@ def test_output_interval() -> None:
 
 
 def test_saturation_during_transient() -> None:
-    case = modified(**SHORT, scenario={"kind": "power_step", "time_s": 0.5, "power_factor": 1.05})
-    with pytest.raises(PhysicsRangeError, match="saturation"):
-        TransientSolver(LinearProvider(cp_scale=0.35)).solve(case, initial_state=None)
+    # Nominal steady state is subcooled (T_out ≈ 612.7 K with this provider); the +20 % power
+    # step then drives the coolant past T_sat = 617.94 K during the time loop.
+    case = modified(**SHORT, scenario={"kind": "power_step", "time_s": 1.0, "power_factor": 1.2})
+    provider = LinearProvider(cp_scale=0.8)
+    assert solve_steady(modified(**SHORT), provider).summary.outlet_temperature_K < 617.0
+    with pytest.raises(PhysicsRangeError, match=r"saturation .* at t = "):
+        TransientSolver(provider).solve(case)
+
+
+def test_zero_power_transient() -> None:
+    res = solve_transient(modified(**SHORT, **{"operating.linear_heat_rate_avg_W_m": 0.0}))
+    assert np.max(res.energy_balance_rel_error) == 0.0
+    assert np.max(np.abs(res.T_fuel_K - res.case.operating.inlet_temperature_K)) < 1e-9
 
 
 def test_nonlinear_provider_transient() -> None:
