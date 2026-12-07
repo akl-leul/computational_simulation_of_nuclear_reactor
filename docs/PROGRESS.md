@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 10 — Realistic 3D Scene
-**Current step:** PLAN — waiting for `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -19,7 +19,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
-| 10 | Realistic 3D Scene | 🔄 PLAN | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
+| 10 | Realistic 3D Scene | 🔄 EXECUTE | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
 | 13 | Hardening & Polish | ⏳ | — |
@@ -83,6 +83,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Phase 09: user chose to add an `assume()` guard to the Phase 04 property test
   `test_v4_property` (inputs kept in the single-phase domain).
 - 2026-12-07 — Phase 09 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-09`. Not pushed.
+- 2026-12-07 — Phase 10 plan `GO` with defaults: procedural environment cubemap (no download);
+  axial display scale 0.05 (0.01–1.0); exploded view = quarter-cut layers moved out along the cut
+  bisector; glow = blackbody colour blend above 600 °C; chamfered pellets at High, plain at
+  Medium, one body at Low; spacer grids from config else 8 illustrative; VTK time slider plus
+  `set_time`; default quality MEDIUM (detection only lowers); xvfb step added to Linux CI.
 
 ## Phase reports
 
