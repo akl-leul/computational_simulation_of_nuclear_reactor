@@ -909,10 +909,9 @@ Delivered:
     `test_sheets.py`; 33 tests);
   - `tests/integration/test_blueprint_export.py` (3 tests).
 
-Tests:            530 passed, 1 failed, 1 skipped (`test_coolprop_real`: CoolProp not installed);
+Tests:            531 passed, 1 skipped (`test_coolprop_real`: CoolProp not installed);
                   coverage 99.54 % (core physics/solver coverage 99.93 %; new blueprint modules
-                  98.95 %). The failure is the pre-existing Phase 04 property test
-                  `test_v4_property` (see known issues); all 36 new tests pass.
+                  98.95 %).
 Lint / types:     ruff ✅  mypy --strict ✅
 
 Checks:
@@ -944,14 +943,6 @@ Artifacts:        `artifacts/phase-09/` (36 files: `sheets_{blueprint,paper,dark
                   `python scripts/phase09_blueprints.py`, about 22 s).
 
 Known issues:
-- **Pre-existing failing test: `tests/verification/test_v4_energy_balance.py::test_v4_property`
-  (Phase 04).** Hypothesis drew ṁ = 0.2 kg/s, q' = 14 409 W/m, T_in = 570 K. Config validation
-  correctly rejects that case, because the estimated outlet temperature reaches T_sat
-  (617.94 K). The strategy ranges (ṁ 0.2–0.5, q' 1–20 kW/m, T_in 540–570 K) include boiling
-  cases (up to about 636 K), and earlier runs did not draw one. The test file has not changed
-  since Phase 04 and no Phase 09 code is involved. I did not change it, because that is outside
-  the approved plan. The proposed fix is to narrow the strategy, or to `assume()` the estimated
-  outlet stays below T_sat. **This needs your decision.**
 - At 1:2 the lattice view is small (107 mm) and leaves white space on sheet 4.
 - The radial Ø leaders cross the hatched regions, which is acceptable in drafting but busy. The
   "C" detail label sits close to its circle.
@@ -975,6 +966,12 @@ Deviations from plan:
   assigned as the sheet titles state: sheet 1 is section A–A and carries the B–B cutting plane;
   sheet 2 is section B–B and carries the A–A cutting plane.
 - `CHANGELOG.md` entry added.
+- **Fix to the Phase 04 property test `test_v4_property`, at the user's request.** In the first
+  test run, Hypothesis drew ṁ = 0.2 kg/s, q' = 14 409 W/m and T_in = 570 K. With those inputs
+  the estimated outlet temperature reaches T_sat (617.94 K), so config validation correctly
+  rejected the case and the test failed. Its ranges (up to about 636 K) include boiling cases.
+  An `assume()` now keeps only inputs whose energy-balance outlet estimate is below T_sat. The
+  checked property (relative error < 1e-10) is unchanged.
 
 Reviewers:
 - Siyam S. Buzuneh: themes, hatching, dimensions, title block, export, the sheets' look; the
