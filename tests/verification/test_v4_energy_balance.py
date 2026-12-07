@@ -1,7 +1,7 @@
 """V4 — steady global energy balance (numerical verification)."""
 
 import pytest
-from hypothesis import HealthCheck, given, settings
+from hypothesis import HealthCheck, assume, given, settings
 from hypothesis import strategies as st
 
 from radtherm.config import load_preset
@@ -28,6 +28,13 @@ def test_v4_reference() -> None:
     shape=st.sampled_from(["sine", "uniform", "chopped_cosine"]),
 )
 def test_v4_property(mdot: float, q_lin: float, t_in: float, shape: str) -> None:
+    # The ranges include boiling cases, which config validation rejects by design: keep only
+    # inputs whose energy-balance outlet estimate stays below T_sat (single-phase domain).
+    ref = load_preset("pwr_reference")
+    t_out_est = t_in + q_lin * ref.geometry.heated_length_m / (
+        mdot * ref.materials.coolant.specific_heat_J_kgK
+    )
+    assume(t_out_est < ref.saturation_temperature_K())
     case = modified(
         **{
             "operating.mass_flow_kg_s": mdot,
