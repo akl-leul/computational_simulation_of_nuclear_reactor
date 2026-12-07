@@ -69,3 +69,49 @@ With backward Euler (Phase 06), the step from tⁿ to tⁿ⁺¹ uses G(tⁿ⁺¹
 - **No decay heat:** G(t) is the fission power only. Reactor kinetics and decay heat are outside
   RADTHERM's scope, so a ramp to G = 0 is an idealized case.
 - No heat is deposited directly in the cladding or coolant (gamma heating neglected).
+
+## 3. Steady radial conduction: fuel, gap, cladding (equations 3–5) — Phase 03
+
+### 3.1 Model
+
+Per axial slice, with T_b and h given (Phase 05 couples the slices through the coolant):
+
+    (1/r) d/dr (k_f r dT/dr) + q''' = 0      0 ≤ r ≤ R_f,   dT/dr(0) = 0        (eq. 3)
+    q' = 2π R_f h_gap (T_fs − T_ci)                                            (eq. 4)
+    (1/r) d/dr (k_c r dT/dr) = 0            r_ci ≤ r ≤ r_co                   (eq. 5)
+    −k_c dT/dr (r_co) = h (T_co − T_b)                                         (eq. 6)
+
+Analytical solution (uniform q''', constant k; used for V1/V2), with q' = π R_f² q''':
+
+    T_co = T_b + q'/(2π r_co h)
+    T_ci = T_co + q' ln(r_co/r_ci)/(2π k_c)
+    T_fs = T_ci + q'/(2π R_f h_gap)
+    T(r) = T_fs + q''' R_f²/(4k_f) (1 − r²/R_f²)
+
+### 3.2 Discretization (vertex-centred finite volumes)
+
+- Fuel nodes are uniform on [0, R_f], cladding nodes uniform on [r_ci, r_co]; faces sit midway
+  between nodes and the end nodes own half cells. Per unit length the control volume is
+  π(r₊² − r₋²); the volumes tile each region exactly.
+- Face conductance per unit length: G = 2π r_face k/Δr. Gap link: G_gap = 2π R_f h_gap.
+  Convective link: G_conv = 2π r_co h.
+- Node balance: Σ G (T_i − T_nb) + G_conv (T_co − T_b)·[outer node] = q''' V_i·[fuel nodes].
+- r = 0: the first control volume has zero face area at the axis, so the symmetry condition is
+  built in (no L'Hôpital special case).
+- n slices form a block-diagonal system of symmetric positive-definite tridiagonal blocks,
+  assembled in CSR format and solved with one sparse direct solve.
+
+### 3.3 Accuracy
+
+- **Fuel, uniform q''':** the scheme is exact at the nodes (the midpoint face gradient of a
+  quadratic is exact, and the source integrals are exact). The V1 error is at round-off level.
+- **Cladding:** second order; ΔT_clad error ∝ Δr² (observed order 2.000, see
+  `artifacts/phase-03/mesh_convergence.md`).
+- **Conservation:** the wall heat flow equals q' to round-off.
+
+### 3.4 Assumptions
+
+- Axial conduction in the solids is neglected ("1.5D" model). Slices couple only through the
+  coolant.
+- Constant k_f, k_c and h_gap (no temperature, burnup or gap-closure dependence).
+- The gap has no heat capacity. Its heat flux is referred to R_f.
