@@ -6,8 +6,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | Milestone | Status |
 |---|---|
 | M1 Scaffold + Panda3D spike | ✅ checkpoint passed |
-| M2 Plant model core + hot-rod adapter | 🔄 |
-| M3 RCS, SG, turbine, condenser | ⏳ |
+| M2 Plant model core + hot-rod adapter | ✅ checkpoint passed |
+| M3 RCS, SG, turbine, condenser | 🔄 |
 | M4 Control, protection, scenarios, CLI | ⏳ |
 | M5 Assets as code | ⏳ |
 | M6 3D world and live mapping | ⏳ |
@@ -36,3 +36,29 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   "GL error 0x502" lines per spike run in the full window. Not reproduced standalone or with
   `gl-debug`; source unknown. Existing suite: 688 fast tests pass; the full suite runs at the next
   checkpoint.
+- 2026-12-07 — **M2 done.** Files: `configs/plant/generic_4loop_pwr.toml` and, in `plant/`,
+  config, kinetics, reactivity, decay_heat, core_thermal, state, commands, model, hot_channel and
+  runtime. All PV numbers are numerical verification against analytic results or v1:
+
+  | Check | Result |
+  |---|---|
+  | PV2 prompt jump, one group | < 0.1 % |
+  | PV3 period vs the inhour root, 100 and 200 pcm | 0.38 % and 0.07 % |
+  | PV4 drift after 1 h at ρ = 0 | ~1e-14 |
+  | PV5 decay groups vs Way–Wigner, 10 s–1 h | < 1 % |
+  | PV7 Δt 40/20/10/5 ms | differences fall by 1.99–2.00 per halving (first order) |
+  | PV8 hot rod vs a standalone v1 run | < 0.1 K |
+
+  **Deviation:** the decay heat uses Way–Wigner (0.0622 t^-0.2) fitted to 15 groups (fit error
+  0.36 %), not ANS-5.1-1979 (Q9), because no fully readable source for the ANS coefficients was
+  found. The plant also uses constant coolant properties.
+
+  **Limit (documented and tested):** the backward-Euler kinetics step needs ω·Δt < 1 for rising
+  power. At 20 ms this holds up to 0.95 $; a longer step raises a range error and never returns a
+  negative power.
+
+  **Fixed:** events from operator commands (trips, for example) were being dropped before they
+  were published.
+
+  **Checks:** 871 passed and 1 skipped (CoolProp is not installed); coverage 96 % overall, core
+  99 %, `plant/` 99 %.

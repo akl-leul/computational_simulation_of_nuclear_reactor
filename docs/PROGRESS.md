@@ -138,6 +138,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   tagged `phase-14` and `v1.0.0` (local only, not pushed, so the release workflow has not run).
 - 2026-12-07 — Plant add-on M1 (scaffold, Power Plant tab, Panda3D embedding spike) done on
   `feature/plant3d`; details in `docs/plant/PROGRESS.md`.
+- 2026-12-07 — Plant add-on M2 (point kinetics, decay heat, core thermal, hot-rod adapter,
+  runtime) done; PV2/3/4/5/7/8 pass; decay heat uses Way–Wigner instead of ANS-5.1 (Q9
+  deviation, see `docs/plant/PROGRESS.md`).
 
 ## Phase reports
 
