@@ -18,3 +18,5 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - Phase 02: heat generation q'''(z,t) = q'''₀ F(z) G(t) with sine, uniform and chopped-cosine
   axial shapes, exact cell averages, G(t) for all scenarios, power conversions; physics/solver
   ≥ 90 % coverage gate.
+- Phase 03: steady radial conduction in fuel, gap and cladding (vertex-centred finite volumes,
+  sparse block-diagonal solve over slices), analytical slice reference, V1/V2/V9 checks.

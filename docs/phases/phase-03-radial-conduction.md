@@ -1,6 +1,6 @@
 # Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding)
 
-**Status:** EXECUTE (plan approved 2026-12-07 with default answers to Q1–Q5)
+**Status:** READY FOR REVIEW — awaiting `APPROVED` (plan approved 2026-12-07 with default answers to Q1–Q5)
 **Branch (on GO):** `phase/03-radial-conduction`
 **Owner (review):** Geleta S. Jarso (physics) · Mulisa T. Chali (solver, verification) ·
 Siyam S. Buzuneh (artifact figure)
@@ -166,3 +166,80 @@ Verification tests go in `tests/verification/` (V1, V2, V9), unit tests in `test
 - **Note:** T_centre ≈ 1197 K at average power implies roughly 1650–1750 K at the axial peak (sine,
   ×π/2). This is plausible for UO₂ with constant k = 3 W/(m·K). Constant k is the spec's model
   (temperature-dependent k is not in scope).
+
+## Report — Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding) — READY FOR REVIEW
+
+Delivered:
+- Branch `phase/03-radial-conduction` (4 commits on top of `main`).
+- `solver/spatial_grid.py`: `RadialGrid` (vertex-centred, half cells at r = 0, R_f, r_ci, r_co;
+  control volumes tile each region exactly), `make_radial_grid`, `build_radial_grid`.
+- `physics/fuel_conduction.py` (eq. 3 face conductances 2π r_face k/Δr, sources q'''V),
+  `physics/cladding_conduction.py` (eq. 5 conductances, exact log ΔT),
+  `physics/gap_heat_transfer.py` (eq. 4 conductance 2πR_f h_gap, heat flow, ΔT).
+- `solver/assembly.py`: block-diagonal CSR assembly over n slices, with input checks.
+- `solver/radial.py` (new): `solve_radial_steady` → `RadialSolution` (T_fuel, T_clad, centre /
+  surface / wall temperatures, wall heat flux, linear power). One sparse solve for all slices.
+- `validation/analytical.py`: exact slice solution and fuel parabola.
+- `scripts/phase03_radial_profile.py`: figure and mesh table. `docs/theory.md` §3.
+- Tests: `tests/unit/solver/` (grid, assembly, solver, physics helpers),
+  `tests/verification/test_v1_v2_radial.py`, `test_v9_radial_limits.py`, shared `tests/radial_case.py`.
+
+Tests:            261/261 passed (31 new), coverage 99.7 % overall; physics + solver 100 %; core gate ✅
+Lint / types:     ruff ✅  mypy --strict ✅
+Performance:      50 slices × 38 nodes, one steady radial solve: 1.5 ms (target for the whole
+                  steady solve in Phase 05: < 1 s)
+
+Numerical checks (reference geometry, q' = 17.8 kW/m, T_b = 565.15 K, illustrative h = 34.47 kW/(m²·K)):
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| V1 fuel profile vs T_s + q'''R_f²/(4k_f)(1 − r²/R_f²), N_f = 30 | < 0.5 % | max 2.5e-14 of (T_c − T_s) | round-off (scheme exact) | ✅ |
+| V1b full slice vs analytical (temperature rise above T_b) | < 0.5 % | 1.54e-5 | — | ✅ |
+| V2 cladding profile vs log solution, N_c = 8 | < 0.5 % of ΔT_clad | 2.79e-5 | — | ✅ |
+| V2 cladding ΔT | 21.302739 K | 21.302145 K | 2.79e-5 rel | ✅ |
+| Gap ΔT = q'/(2πR_f h_gap) | 121.340374 K | 121.340374 K | 9e-15 rel | ✅ |
+| Energy: wall heat flow = q' | 17 800 W/m | 17 800 W/m | 3.4e-14 rel | ✅ |
+| V9a q''' = 0 → T ≡ T_b | 0 K | 6.5e-12 K | — | ✅ |
+| V9b h = 1e12 → T_w − T_b | → 0 (< 1e-5 K) | 5.96e-7 K | — | ✅ |
+| V9c h_gap = 1e12 → T_fs − T_ci | → 0 (< 1e-5 K) | 6.92e-7 K | — | ✅ |
+| Mesh convergence, cladding ΔT (N_c = 4…64) | order 2 | 1.999, 2.000, 2.000, 2.000 | — | ✅ |
+| Fuel error, N_f = 3 / 10 / 30 / 60 | round-off | ≤ 1.6e-13 | — | ✅ |
+| T_centre (info) | 1197.2540 K (analytical) | 1197.2534 K | 5e-7 rel | info |
+| 50 slices in one solve vs 50 single solves | identical | ≤ 1e-9 K | — | ✅ |
+
+Artifacts:        `artifacts/phase-03/radial_profile.png` (computed vs analytical across fuel / gap /
+                  cladding; illustrative h labelled), `artifacts/phase-03/mesh_convergence.md`.
+                  (`artifacts/` is git-ignored by design. Regenerate with
+                  `python scripts/phase03_radial_profile.py`.)
+
+Known issues:
+- The figure and the tests use an illustrative h (Dittus–Boelter estimate) until Phase 04.
+- As planned (Q2), the fuel spatial order cannot be observed with uniform q'''; V6 will show
+  order 2 on the cladding and transient profiles.
+- **Repository events during this phase (outside this session):**
+  1. The work in progress was stashed as "temp-before-history-rewrite".
+  2. The history was rewritten (all commit hashes changed; all `Co-Authored-By` trailers removed).
+  3. The `origin` remote was removed (git filter-repo default).
+  After you confirmed, I restored the work from the stash onto the rewritten branch; nothing was
+  lost. New commits no longer carry `Co-Authored-By` trailers, following the rewrite. There is
+  currently **no remote**. If one is re-added, GitHub's history (old hashes) will differ from
+  local, and updating it would need a force-push (only with your explicit go-ahead).
+- Still open: preset value verification (Geleta/Imran).
+
+Deviations from plan:
+- Added `tests/radial_case.py` (shared test helpers) and `tests/unit/solver/test_spatial_grid.py`
+  in addition to the planned test files. The gap tests live in `tests/unit/solver/test_radial.py`
+  rather than a separate `tests/unit/physics/test_gap.py`.
+- `scipy.*` added to mypy's third-party `ignore_missing_imports` list (no stubs installed); the
+  en dash was added to ruff's allowed confusables.
+- `make_radial_grid` (explicit radii and counts) added next to `build_radial_grid`, used for mesh
+  studies.
+
+Reviewers:
+- Geleta S. Jarso: `physics/fuel_conduction.py`, `cladding_conduction.py`, `gap_heat_transfer.py`,
+  `docs/theory.md` §3.
+- Mulisa T. Chali: `solver/spatial_grid.py`, `assembly.py`, `radial.py`, `validation/analytical.py`,
+  `tests/verification/*`.
+- Siyam S. Buzuneh: `scripts/phase03_radial_profile.py` and the figure.
+
+Next phase:       Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
