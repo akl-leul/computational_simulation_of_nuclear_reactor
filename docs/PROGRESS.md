@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 10 — Realistic 3D Scene
-**Current step:** REPORT (ready for review)
+**Current phase:** Phase 11 — Flow Animation & "Ride the Flow"
+**Current step:** PLAN
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -19,7 +19,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
-| 10 | Realistic 3D Scene | 🟡 ready for review | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
+| 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
 | 13 | Hardening & Polish | ⏳ | — |
@@ -88,6 +88,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   bisector; glow = blackbody colour blend above 600 °C; chamfered pellets at High, plain at
   Medium, one body at Low; spacer grids from config else 8 illustrative; VTK time slider plus
   `set_time`; default quality MEDIUM (detection only lowers); xvfb step added to Linux CI.
+- 2026-12-07 — Phase 10 `APPROVED` with its deviations (no shadow pass at any level; exploded
+  layers side by side along x = y; cutaway removes the +x/−y quarter); merged into local `main`
+  (`--no-ff`), tagged `phase-10`. Not pushed.
 
 ## Phase reports
 
@@ -993,7 +996,7 @@ Next phase:       Phase 10 — Realistic 3D Scene
 
 ---
 
-## Phase 10 — Realistic 3D Scene — READY FOR REVIEW
+## Phase 10 — Realistic 3D Scene — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `visualization/lattice.py` (new): the 17×17 pattern (`lattice_pattern`, `LatticeCell`, guide-tube
