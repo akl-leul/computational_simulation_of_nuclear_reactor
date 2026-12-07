@@ -12,7 +12,7 @@ requires-python = ">=3.11"
 authors = [{ name = "RADTHERM Group 3, Shaggar Institute of Technology" }]
 keywords = ["nuclear", "thermal-hydraulics", "PWR", "simulation", "education"]
 classifiers = [
-    "Development Status :: 2 - Pre-Alpha",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Education",
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
@@ -64,6 +64,9 @@ path = "src/radtherm/version.py"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/radtherm"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"configs" = "radtherm/_configs"
 
 # ---------------------------------------------------------------- ruff
 [tool.ruff]
