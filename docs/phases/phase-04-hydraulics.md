@@ -1,6 +1,6 @@
 # Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
 
-**Status:** PLAN — awaiting `GO`
+**Status:** REPORT — READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q6)
 **Branch (on GO):** `phase/04-hydraulics`
 **Owner (review):** Imran N. Abajebal (all physics in this phase) · Mulisa T. Chali (tests)
 **Date:** 2026-12-07

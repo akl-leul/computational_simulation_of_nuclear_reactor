@@ -20,3 +20,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   ≥ 90 % coverage gate.
 - Phase 03: steady radial conduction in fuel, gap and cladding (vertex-centred finite volumes,
   sparse block-diagonal solve over slices), analytical slice reference, V1/V2/V9 checks.
+- Phase 04: coolant property providers (constant; optional CoolProp with fallback), u / Re / Pr
+  and flow regimes, Dittus–Boelter / laminar Nu with transition blend, Colebrook friction factor,
+  friction / local / elevation pressure drop with axial pressure profile, per-cell
+  `channel_hydraulics`, V10 checks.
