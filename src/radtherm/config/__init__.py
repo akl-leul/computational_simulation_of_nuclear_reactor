@@ -23,6 +23,7 @@ from radtherm.config.scenarios import (
     PowerStep,
     Scenario,
     SteadyOnly,
+    Tabulated,
 )
 
 __all__ = [
@@ -43,6 +44,7 @@ __all__ = [
     "Scenario",
     "SolidMaterial",
     "SteadyOnly",
+    "Tabulated",
     "case_to_dict",
     "list_presets",
     "load_case",
