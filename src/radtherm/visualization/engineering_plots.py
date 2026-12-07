@@ -238,7 +238,7 @@ def pressure_figure(result: SteadyResult, *, size_in: tuple[float, float] | None
     colors = [ROLES["flow"]["color"], ROLES["power"]["color"], ROLES["coolant"]["color"], GREY]
     bars = right.bar(names, values, color=colors)
     right.bar_label(bars, fmt="%.1f", fontsize=FONT_SIZES["legend"])
-    style_axes(right, xlabel="term", ylabel="ΔP (kPa)", title="Pressure-drop terms")
+    style_axes(right, xlabel="term (–)", ylabel="ΔP (kPa)", title="Pressure-drop terms")
     return fig
 
 
