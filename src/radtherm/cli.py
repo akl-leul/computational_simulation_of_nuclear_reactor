@@ -7,6 +7,7 @@ solves a case and writes CSV/JSON results.
 from __future__ import annotations
 
 import argparse
+import io
 import logging
 import sys
 from collections.abc import Sequence
@@ -108,8 +109,16 @@ def _run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _tolerant_output() -> None:
+    """Never crash on a character the console / pipe encoding lacks (e.g. "≥" on cp1252)."""
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, io.TextIOWrapper):
+            stream.reconfigure(errors="replace")
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point; returns a process exit code."""
+    _tolerant_output()
     parser = build_parser()
     args = parser.parse_args(argv)
     if args.command == "run":

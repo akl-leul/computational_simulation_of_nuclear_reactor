@@ -79,6 +79,10 @@ excludes = [
     "jupyter",
     "notebook",
     "CoolProp",
+    # mypy is a dev tool; if bundled, pyvista's find_spec("mypy") succeeds and its plugin import
+    # then fails on mypy's compiled helper module (seen in the first frozen build).
+    "mypy",
+    "mypyc",
     "PySide6.QtWebEngineCore",
     "PySide6.QtWebEngineWidgets",
     "PySide6.QtQuick",
