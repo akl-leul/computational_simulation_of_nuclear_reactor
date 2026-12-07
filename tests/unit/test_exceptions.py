@@ -16,7 +16,9 @@ def test_hierarchy(cls: type[Exception]) -> None:
 
 
 def test_convergence_diagnostics() -> None:
-    err = ConvergenceError("Picard did not converge", iterations=100, residual=2.5e-3, tolerance=1e-6)
+    err = ConvergenceError(
+        "Picard did not converge", iterations=100, residual=2.5e-3, tolerance=1e-6
+    )
     assert err.iterations == 100
     assert err.residual == 2.5e-3
     assert err.tolerance == 1e-6

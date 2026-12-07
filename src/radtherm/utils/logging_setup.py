@@ -126,7 +126,7 @@ def configure_logging(
     Returns:
         The new run ID, also attached to every subsequent log record.
     """
-    global _current_run_id  # noqa: PLW0603 - process-wide logging state by design
+    global _current_run_id  # process-wide logging state by design
 
     path = config_path if config_path is not None else paths.configs_dir() / "logging.toml"
     directory = log_dir if log_dir is not None else paths.user_log_dir()

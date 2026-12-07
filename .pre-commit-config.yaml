@@ -10,16 +10,20 @@ repos:
         args: ["--maxkb=1024"]
       - id: check-merge-conflict
 
-  - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.8.4
-    hooks:
-      - id: ruff
-        args: ["--fix"]
-      - id: ruff-format
-
-  # mypy runs from the project venv so it sees the real installed dependencies.
+  # ruff and mypy run from the project venv, so hooks use exactly the versions CI installs
+  # (no drift between a pinned hook rev and the venv's ruff).
   - repo: local
     hooks:
+      - id: ruff
+        name: ruff (lint, autofix)
+        entry: ruff check --fix
+        language: system
+        types: [python]
+      - id: ruff-format
+        name: ruff (format)
+        entry: ruff format
+        language: system
+        types: [python]
       - id: mypy
         name: mypy (strict, src)
         entry: mypy src

@@ -58,5 +58,7 @@ def test_visualization_has_no_qt() -> None:
 
 def test_guard_detects_violation(tmp_path: Path) -> None:
     bad = tmp_path / "bad.py"
-    bad.write_text("from PySide6.QtWidgets import QWidget\nimport pyvista as pv\n", encoding="utf-8")
+    bad.write_text(
+        "from PySide6.QtWidgets import QWidget\nimport pyvista as pv\n", encoding="utf-8"
+    )
     assert _imports(bad) == ["PySide6.QtWidgets", "pyvista"]
