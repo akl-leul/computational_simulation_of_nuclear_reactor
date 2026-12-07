@@ -56,3 +56,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   interactive 3D view (static fallback without OpenGL), Flow tab with Ride the Flow HUD and
   timeline, Data Table, exports (CSV, JSON, Excel, PNG 1/2/4×, blueprint PDF, MP4, results
   folder), About dialog; Qt-free GUI services layer; `openpyxl` dependency.
+- Phase 13: friendly error dialogs for every `RadthermError`, input-range advisories in the
+  parameter panel, per-run log tagging and a run-log viewer, persisted settings (INI via
+  QSettings), light / dark theme, keyboard shortcuts with an F1 list and a Simulation menu,
+  Hypothesis stress harness (30-minute run: 0 unhandled exceptions), profiling script and
+  `docs/performance.md`, unclipped schematic labels.
