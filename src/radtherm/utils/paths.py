@@ -15,6 +15,7 @@ __all__ = [
     "APP_NAME",
     "configs_dir",
     "project_root",
+    "user_config_dir",
     "user_data_dir",
     "user_log_dir",
 ]
@@ -44,3 +45,8 @@ def user_log_dir() -> Path:
 def user_data_dir() -> Path:
     """Return the per-user data directory (not created by this function)."""
     return Path(platformdirs.user_data_dir(APP_NAME, APP_AUTHOR))
+
+
+def user_config_dir() -> Path:
+    """Return the per-user config directory, for GUI settings (not created by this function)."""
+    return Path(platformdirs.user_config_dir(APP_NAME, APP_AUTHOR))

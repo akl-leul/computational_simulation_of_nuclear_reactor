@@ -1,0 +1,12 @@
+/* RADTHERM application stylesheet (dark). */
+QMainWindow { background: #1E252D; }
+QDockWidget { color: white; }
+QDockWidget::title { background: #0B3C5D; padding: 4px; }
+QDockWidget > QWidget { color: #E6EBF0; }
+QFrame#metricCard { background: #263039; border: 1px solid #3A4652; border-radius: 6px; }
+QFrame#hudOverlay { background: #10202E; color: #E8F1F8; border-radius: 6px; }
+QFrame#hudOverlay QLabel { color: #E8F1F8; }
+QPushButton { padding: 4px 10px; }
+QPushButton:disabled { color: #6B7785; }
+QToolBox::tab { background: #2B3540; border-radius: 3px; font-weight: bold; }
+QStatusBar { background: #151B21; }

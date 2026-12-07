@@ -18,7 +18,6 @@ from typing import TYPE_CHECKING
 from radtherm.utils.logging_setup import configure_logging
 
 if TYPE_CHECKING:
-    from PySide6.QtGui import QPalette
     from PySide6.QtWidgets import QApplication
 
     from radtherm.interface.main_window import MainWindow
@@ -28,7 +27,6 @@ __all__ = [
     "create_app",
     "create_window",
     "install_excepthook",
-    "light_palette",
     "main",
 ]
 
@@ -38,60 +36,31 @@ ExceptHook = Callable[[type[BaseException], BaseException, TracebackType | None]
 
 
 def create_app(argv: list[str] | None = None) -> QApplication:
-    """The QApplication (reused if one exists) with the RADTHERM stylesheet and icon."""
+    """The QApplication (reused if one exists) with the saved theme and the icon."""
     from PySide6.QtGui import QIcon
-    from PySide6.QtWidgets import QApplication, QStyleFactory
+    from PySide6.QtWidgets import QApplication
 
-    from radtherm.interface.main_window import RESOURCES, icon_path
+    from radtherm.interface.main_window import icon_path
+    from radtherm.interface.settings import AppSettings
+    from radtherm.interface.theme import Theme, apply_theme
 
     existing = QApplication.instance()
     app = existing if isinstance(existing, QApplication) else QApplication(argv or sys.argv)
     app.setApplicationName(APP_NAME)
-    # One light look on every OS theme: the stylesheet assumes light backgrounds, and a dark
-    # system palette would otherwise give white text on light cards.
-    app.setStyle(QStyleFactory.create("Fusion"))
-    app.setPalette(light_palette())
-    qss = RESOURCES / "app.qss"
-    if qss.is_file():
-        app.setStyleSheet(qss.read_text(encoding="utf-8"))
+    # One look on every OS theme: our palette and stylesheet, not the system dark/light mode.
+    saved = AppSettings().theme
+    apply_theme(app, Theme(saved) if saved in tuple(Theme) else Theme.LIGHT)
     if icon_path().is_file():
         app.setWindowIcon(QIcon(str(icon_path())))
     return app
 
 
-def light_palette() -> QPalette:
-    """A light Fusion palette (independent of the system dark mode)."""
-    from PySide6.QtGui import QColor, QPalette
-
-    role = QPalette.ColorRole
-    palette = QPalette()
-    for r, colour in (
-        (role.Window, "#F5F7FA"),
-        (role.WindowText, "#1B2631"),
-        (role.Base, "#FFFFFF"),
-        (role.AlternateBase, "#EEF2F6"),
-        (role.Text, "#1B2631"),
-        (role.Button, "#E3E9EF"),
-        (role.ButtonText, "#1B2631"),
-        (role.ToolTipBase, "#FFFFE0"),
-        (role.ToolTipText, "#1B2631"),
-        (role.Highlight, "#0072B2"),
-        (role.HighlightedText, "#FFFFFF"),
-        (role.PlaceholderText, "#6B7785"),
-    ):
-        palette.setColor(r, QColor(colour))
-    disabled = QPalette.ColorGroup.Disabled
-    for r in (role.WindowText, role.Text, role.ButtonText):
-        palette.setColor(disabled, r, QColor("#8A96A3"))
-    return palette
-
-
 def create_window(preset: str | None = None) -> MainWindow:
-    """A main window with ``preset`` (default: the reference PWR case) loaded."""
-    from radtherm.interface.main_window import DEFAULT_PRESET, MainWindow
+    """A main window restored from the settings (``preset`` overrides the last case)."""
+    from radtherm.interface.main_window import MainWindow
 
     window = MainWindow()
-    window.load_preset(preset or DEFAULT_PRESET)
+    window.restore_session(preset)
     return window
 
 

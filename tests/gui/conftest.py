@@ -3,20 +3,30 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Iterator
+from pathlib import Path
 
 import pytest
 from pytestqt.qtbot import QtBot
 
 from radtherm.app import create_app, create_window
 from radtherm.interface.main_window import MainWindow
+from radtherm.interface.settings import SETTINGS_ENV
 from radtherm.services.types import Result
 
 RUN_TIMEOUT_MS = 120_000
 
 
 @pytest.fixture
-def window(qtbot: QtBot, require_gl: None) -> Iterator[MainWindow]:
-    """The main window, shown, with ``pwr_reference`` loaded."""
+def settings_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """A fresh, empty settings file for this test."""
+    path = tmp_path / "settings" / "radtherm-gui.ini"
+    monkeypatch.setenv(SETTINGS_ENV, str(path))
+    return path
+
+
+@pytest.fixture
+def window(qtbot: QtBot, require_gl: None, settings_file: Path) -> Iterator[MainWindow]:
+    """The main window, shown, with ``pwr_reference`` loaded (fresh settings)."""
     create_app([])
     win = create_window()
     qtbot.addWidget(win)

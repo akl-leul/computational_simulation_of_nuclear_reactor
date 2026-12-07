@@ -62,7 +62,6 @@ class SimulationControls(QWidget):
         self.status = QLabel("Ready")
         self.status.setWordWrap(True)
         self.run_button.setToolTip("Run the simulation (Ctrl+R)")
-        self.run_button.setShortcut("Ctrl+R")
 
         grid = QGridLayout(self)
         grid.addWidget(QLabel("Mode"), 0, 0)
