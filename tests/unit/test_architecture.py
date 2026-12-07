@@ -11,7 +11,7 @@ import pytest
 
 PKG = Path(__file__).resolve().parents[2] / "src" / "radtherm"
 
-CORE_PACKAGES = ["config", "domain", "physics", "solver"]
+CORE_PACKAGES = ["config", "domain", "physics", "solver", "validation"]
 CORE_FORBIDDEN = (
     "PySide6",
     "pyvista",

@@ -68,7 +68,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         [s for s in suite.studies if s.name.startswith("v7") and "pre_asymptotic" not in s.name],
         "V7 — time-step refinement (backward Euler)",
     )
-    figs["sensitivity"] = sensitivity_figure(sweeps)
+    if sweeps:
+        figs["sensitivity"] = sensitivity_figure(sweeps)
 
     links = {}
     for key, fig in figs.items():

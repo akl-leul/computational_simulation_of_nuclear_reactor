@@ -153,7 +153,7 @@ def sensitivity_figure(sweeps: Sequence[SensitivitySweep]) -> Figure:
     fig = Figure(figsize=GRID_SIZE_IN, layout="constrained")
     n = len(sweeps)
     cols = 2 if n > 1 else 1
-    rows = math.ceil(n / cols)
+    rows = max(math.ceil(n / cols), 1)
     axes = fig.subplots(rows, cols, squeeze=False).ravel()
     for ax, sweep in zip(axes, sweeps, strict=False):
         x = sweep.values
