@@ -45,6 +45,7 @@ __all__ = ["INVALID_STYLE", "VALIDATION_DELAY_MS", "ParameterPanel"]
 
 VALIDATION_DELAY_MS = 150
 INVALID_STYLE = "background-color: #F8D7DA;"
+ADVISORY_STYLE = "color: #8A5300; background-color: #FFF3CD; padding: 4px;"
 _TRANSIENT_ONLY = ("numerics.time_step_s", "numerics.end_time_s", "numerics.output_interval_s")
 
 
@@ -151,6 +152,13 @@ class ParameterPanel(QWidget):
         scroll.setWidget(self.toolbox)
         layout.addWidget(scroll, 1)
         layout.addWidget(self.status)
+        self.advisory = QLabel()
+        self.advisory.setWordWrap(True)
+        self.advisory.setObjectName("advisory")
+        self.advisory.setStyleSheet(ADVISORY_STYLE)
+        self.advisory.setAccessibleName("Input-range warnings")
+        self.advisory.setVisible(False)
+        layout.addWidget(self.advisory)
 
     # -- building -----------------------------------------------------------------------------
     def _build(self) -> None:
@@ -236,7 +244,19 @@ class ParameterPanel(QWidget):
             lines = sorted({e.message for e in self.outcome.errors})
             self.status.setText("Invalid input:\n" + "\n".join(f"• {m}" for m in lines))
         self.status.setStyleSheet("" if self.outcome.ok else "color: #A61B29;")
+        advisories = self.outcome.advisories
+        self.advisory.setText(
+            "Warning (the case can still run):\n" + "\n".join(f"• {a}" for a in advisories)
+            if advisories
+            else ""
+        )
+        self.advisory.setVisible(bool(advisories))
         self.caseChanged.emit(self.outcome.case)
+
+    @property
+    def advisories(self) -> tuple[str, ...]:
+        """Input-range warnings of the current values (the case may still be valid)."""
+        return self.outcome.advisories if self.outcome is not None else ()
 
     # -- slots --------------------------------------------------------------------------------
     def _edited(self, *_: Any) -> None:

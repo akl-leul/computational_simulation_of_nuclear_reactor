@@ -33,6 +33,7 @@ from radtherm.interface.blueprint_view import BlueprintTab
 from radtherm.interface.dashboard import SummaryTab
 from radtherm.interface.error_dialog import ErrorDialog
 from radtherm.interface.flow_view import FlowTab, RecordingJob
+from radtherm.interface.log_viewer import LogViewer
 from radtherm.interface.parameters import ParameterPanel
 from radtherm.interface.plot_widgets import PlotsTab
 from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
@@ -81,6 +82,7 @@ TEAM: tuple[tuple[str, str], ...] = (
 )
 AFFILIATION = "Group 3, Dept. of Nuclear Engineering, Shaggar Institute of Technology"
 TAB_SUMMARY = "Summary"
+RESULT_WARNING_MS = 15_000
 TAB_PLOTS = "2D Plots"
 TAB_BLUEPRINT = "Blueprint"
 TAB_3D = "3D View"
@@ -245,6 +247,7 @@ class MainWindow(QMainWindow):
             self._action(units, unit.value, lambda u=unit: self.set_unit(u))  # type: ignore[misc]
 
         help_menu = bar.addMenu("&Help")
+        self._action(help_menu, "Run &log…", self.show_log)
         self._action(help_menu, "&About RADTHERM", self.show_about)
 
     def _update_actions(self) -> None:
@@ -343,6 +346,11 @@ class MainWindow(QMainWindow):
             complete = False
             text = f"Cancelled at t = {float(result.times_s[-1]):.4g} s: partial result shown"
         self.controls.set_outcome(text, complete=complete)
+        n_warn = len(result.summary.warnings)
+        if n_warn:
+            self.statusBar().showMessage(
+                f"{n_warn} result warning(s): see the Summary tab", RESULT_WARNING_MS
+            )
         self.results.setCurrentWidget(self.summary)
         self._update_status()
 
@@ -382,6 +390,13 @@ class MainWindow(QMainWindow):
         dialog = AboutDialog(self.controller.run_id, self)
         dialog.open()
         return dialog
+
+    def show_log(self) -> LogViewer:
+        """Open the run-log viewer on the last run (non-modal)."""
+        viewer = LogViewer(self.controller.run_id or None, parent=self)
+        viewer.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        viewer.show()
+        return viewer
 
     def show_error(self, error: ErrorReport | BaseException | str) -> ErrorDialog:
         """Friendly, non-blocking error dialog (the log keeps the traceback)."""
