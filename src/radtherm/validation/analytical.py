@@ -1,5 +1,9 @@
 """Analytical reference solutions used by the verification tests and report (V1–V3).
 
+Coolant (V3), sine profile, constant c_p::
+
+    T_b(z) = T_in + q'_avg L (1 − cos(πz/L)) / (2 ṁ c_p)
+
 Owner: Mulisa T. Chali.
 
 Steady radial slice with uniform q''' in the fuel, constant properties (docs/theory.md §3)::
@@ -20,7 +24,7 @@ from dataclasses import dataclass
 import numpy as np
 from numpy.typing import ArrayLike, NDArray
 
-__all__ = ["AnalyticalSlice", "analytical_slice", "fuel_parabola_K"]
+__all__ = ["AnalyticalSlice", "analytical_slice", "coolant_temperature_sine_K", "fuel_parabola_K"]
 
 FloatArray = NDArray[np.float64]
 
@@ -104,4 +108,20 @@ def analytical_slice(
         T_wall_K=t_wall,
         T_clad_inner_K=t_ci,
         T_fuel_surface_K=t_fs,
+    )
+
+
+def coolant_temperature_sine_K(
+    z_m: ArrayLike,
+    inlet_temperature_K: float,
+    q_lin_avg_W_m: float,
+    length_m: float,
+    mass_flow_kg_s: float,
+    specific_heat_J_kgK: float,
+) -> FloatArray:
+    """Bulk temperature for the sine profile, T_in + q'_avg L (1 − cos πz/L) / (2 ṁ c_p) (V3)."""
+    z = np.asarray(z_m, dtype=np.float64)
+    rise = q_lin_avg_W_m * length_m / (2.0 * mass_flow_kg_s * specific_heat_J_kgK)
+    return np.asarray(
+        inlet_temperature_K + rise * (1.0 - np.cos(math.pi * z / length_m)), dtype=np.float64
     )

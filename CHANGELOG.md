@@ -24,3 +24,6 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   and flow regimes, Dittus–Boelter / laminar Nu with transition blend, Colebrook friction factor,
   friction / local / elevation pressure drop with axial pressure profile, per-cell
   `channel_hydraulics`, V10 checks.
+- Phase 05: steady upwind coolant energy march, Picard-coupled `SteadySolver` with
+  under-relaxation and convergence history, full `SteadyResult` and summary metrics, CSV/JSON
+  export, `SimulationService`, `radtherm run --mode steady`, V3/V4/V9 (coupled) checks.

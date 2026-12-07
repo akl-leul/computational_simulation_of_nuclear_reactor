@@ -1,6 +1,6 @@
 # Phase 05 — Coolant Energy & Coupled Steady-State Solver
 
-**Status:** PLAN — awaiting `GO`
+**Status:** REPORT — READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q8)
 **Branch (on GO):** `phase/05-steady-solver`
 **Owner (review):** Mulisa T. Chali (solver, validation, verification) · Imran N. Abajebal
 (`physics/coolant_energy.py`) · Leul A. Kassahun (CLI, services, export) · Siyam S. Buzuneh (figure,

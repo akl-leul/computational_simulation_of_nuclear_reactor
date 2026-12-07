@@ -1,23 +1,31 @@
 """Headless command-line interface: ``radtherm`` / ``python -m radtherm``.
 
-Phase 00 provides ``--version`` and a placeholder ``run`` sub-command; the simulation itself is
-wired in Phase 05 (``radtherm run --config X --mode steady --out results/``).
+``radtherm run --config case.toml --mode steady --out results/`` (or ``--preset NAME``) solves a
+case and writes CSV/JSON results. Transient mode arrives in Phase 06.
 """
 
 from __future__ import annotations
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
+from pathlib import Path
 
+from radtherm.domain.results import SteadyResult
+from radtherm.utils.exceptions import RadthermError
+from radtherm.utils.units import kelvin_to_celsius
 from radtherm.version import __version__
 
-__all__ = ["EXIT_NOT_IMPLEMENTED", "EXIT_OK", "build_parser", "main"]
+__all__ = ["EXIT_ERROR", "EXIT_NOT_IMPLEMENTED", "EXIT_OK", "build_parser", "main"]
 
 EXIT_OK = 0
+EXIT_ERROR = 1
 EXIT_NOT_IMPLEMENTED = 2
 
 DISCLAIMER = "Educational tool: not for licensing, safety qualification or operational decisions."
+
+_LOG = logging.getLogger("radtherm.cli")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -30,24 +38,63 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"radtherm {__version__}")
     sub = parser.add_subparsers(dest="command")
 
-    run = sub.add_parser("run", help="Run a simulation (available from Phase 05).")
-    run.add_argument("--config", help="Path to a TOML case/preset file.")
+    run = sub.add_parser("run", help="Run a simulation and write CSV/JSON results.")
+    source = run.add_mutually_exclusive_group(required=True)
+    source.add_argument("--config", type=Path, help="Path to a TOML case file.")
+    source.add_argument("--preset", help="Name of a bundled preset (e.g. pwr_reference).")
     run.add_argument("--mode", choices=["steady", "transient"], default="steady")
-    run.add_argument("--out", help="Output directory for results.")
+    run.add_argument("--out", type=Path, default=Path("results"), help="Output directory.")
+    run.add_argument("--log-level", default=None, help="Console log level (e.g. DEBUG).")
     return parser
+
+
+def _print_summary(result: SteadyResult) -> None:
+    s = result.summary
+    lines = [
+        f"Run {s.run_id}: steady state converged in {result.convergence.iterations} iterations",
+        f"  Power                 {s.power_W / 1e3:10.3f} kW",
+        f"  Mass flow             {s.mass_flow_kg_s:10.4f} kg/s",
+        f"  T_in / T_out          {kelvin_to_celsius(s.inlet_temperature_K):10.2f} / "
+        f"{kelvin_to_celsius(s.outlet_temperature_K):.2f} °C",
+        f"  Max fuel temperature  {kelvin_to_celsius(s.max_fuel_temperature_K):10.2f} °C",
+        f"  Avg fuel temperature  {kelvin_to_celsius(s.avg_fuel_temperature_K):10.2f} °C",
+        f"  Max clad temperature  {kelvin_to_celsius(s.max_clad_temperature_K):10.2f} °C",
+        f"  Re (avg)              {s.reynolds_avg:10.4g}",
+        f"  Pressure drop         {s.pressure_drop_total_Pa / 1e3:10.3f} kPa",
+        f"  Energy-balance error  {s.energy_balance_rel_error:10.2e}",
+    ]
+    lines += [f"  WARNING: {w}" for w in s.warnings]
+    print("\n".join(lines))
+
+
+def _run(args: argparse.Namespace) -> int:
+    from radtherm.services.simulation_service import SimulationService
+    from radtherm.utils.logging_setup import configure_logging
+
+    if args.mode == "transient":
+        print("radtherm run --mode transient: not implemented until Phase 06.", file=sys.stderr)
+        return EXIT_NOT_IMPLEMENTED
+    run_id = configure_logging(level=args.log_level)
+    service = SimulationService()
+    try:
+        case = service.load(config=args.config, preset=args.preset)
+        result = service.run_steady(case, run_id=run_id)
+        files = service.export_steady(result, args.out)
+    except RadthermError as exc:
+        _LOG.error("run failed", exc_info=True)
+        print(f"radtherm: error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    _print_summary(result)
+    print(f"Wrote {len(files)} files to {args.out}")
+    print(DISCLAIMER)
+    return EXIT_OK
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     """Entry point; returns a process exit code."""
     parser = build_parser()
     args = parser.parse_args(argv)
-
     if args.command == "run":
-        print(
-            "radtherm run: not implemented until Phase 05 (coupled steady-state solver).",
-            file=sys.stderr,
-        )
-        return EXIT_NOT_IMPLEMENTED
-
+        return _run(args)
     parser.print_help()
     return EXIT_OK
