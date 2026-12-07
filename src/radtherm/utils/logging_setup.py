@@ -11,8 +11,12 @@ from __future__ import annotations
 import copy
 import logging
 import logging.config
+import logging.handlers
 import secrets
+import threading
 import tomllib
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -24,7 +28,9 @@ __all__ = [
     "RunIdFilter",
     "configure_logging",
     "current_run_id",
+    "log_file_path",
     "new_run_id",
+    "run_context",
 ]
 
 LOGGER_NAME = "radtherm"
@@ -36,6 +42,8 @@ _MAX_LOG_BYTES = 1_048_576
 _LOG_BACKUP_COUNT = 5
 
 _current_run_id: str = _NO_RUN_ID
+_thread_state = threading.local()
+"""Per-thread run ID set by :func:`run_context` (a simulation run on a worker thread)."""
 
 _DEFAULT_CONFIG: dict[str, Any] = {
     "version": 1,
@@ -75,7 +83,7 @@ class RunIdFilter(logging.Filter):
 
     def filter(self, record: logging.LogRecord) -> bool:
         """Stamp the record; never drops it."""
-        record.run_id = _current_run_id
+        record.run_id = current_run_id()
         return True
 
 
@@ -86,8 +94,31 @@ def new_run_id() -> str:
 
 
 def current_run_id() -> str:
-    """Return the run ID set by the last :func:`configure_logging` call (``"-"`` if none)."""
-    return _current_run_id
+    """The run ID of this thread's :func:`run_context`, else the process run ID.
+
+    The process run ID is set by the last :func:`configure_logging` call (``"-"`` if none).
+    """
+    run_id: str | None = getattr(_thread_state, "run_id", None)
+    return run_id if run_id is not None else _current_run_id
+
+
+@contextmanager
+def run_context(run_id: str) -> Iterator[str]:
+    """Stamp every log record emitted on this thread with ``run_id`` (nestable)."""
+    previous: str | None = getattr(_thread_state, "run_id", None)
+    _thread_state.run_id = run_id
+    try:
+        yield run_id
+    finally:
+        _thread_state.run_id = previous
+
+
+def log_file_path() -> Path:
+    """The rotating log file in use (the default location if logging is not configured)."""
+    for handler in logging.getLogger(LOGGER_NAME).handlers:
+        if isinstance(handler, logging.handlers.RotatingFileHandler):
+            return Path(handler.baseFilename)
+    return paths.user_log_dir() / LOG_FILE_NAME
 
 
 def _substitute_log_dir(node: Any, log_dir: Path) -> Any:

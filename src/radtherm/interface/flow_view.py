@@ -34,6 +34,7 @@ from radtherm.interface.hud_overlay import HudOverlay
 from radtherm.interface.results_view import TimeCursor
 from radtherm.interface.timeline_bar import TimelineBar
 from radtherm.interface.viewer_3d import make_host
+from radtherm.services.errors import describe
 from radtherm.services.types import ExportError, TransientResult
 from radtherm.visualization.camera import CameraPreset
 from radtherm.visualization.camera.fly_through import FlyThroughCamera
@@ -94,12 +95,12 @@ class RecordingJob(QObject):
     """Records the Flow view to MP4 in chunks of frames on the GUI thread.
 
     Signals:
-        progress(done, total), finished(path), failed(message), cancelled().
+        progress(done, total), finished(path), failed(report: ErrorReport), cancelled().
     """
 
     progress = Signal(int, int)
     finished = Signal(str)
-    failed = Signal(str)
+    failed = Signal(object)
     cancelled = Signal()
 
     def __init__(self, tab: FlowTab, path: Path, n_frames: int) -> None:
@@ -134,7 +135,7 @@ class RecordingJob(QObject):
         except ExportError as exc:
             self.timer.stop()
             self.recorder.close()
-            self.failed.emit(str(exc))
+            self.failed.emit(describe(exc))
             return
         self.progress.emit(self.done, self.total)
         if self._stop or self.done >= self.total or anim is None:

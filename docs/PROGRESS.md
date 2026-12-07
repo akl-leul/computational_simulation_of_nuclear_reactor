@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 13 — Hardening & Polish
-**Current step:** PLAN
+**Current step:** REPORT (awaiting `APPROVED`)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -22,7 +22,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
-| 13 | Hardening & Polish | 🔄 PLAN | [phase-13-hardening.md](phases/phase-13-hardening.md) |
+| 13 | Hardening & Polish | 🟡 ready for review | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
 ## Decisions log
@@ -109,6 +109,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   scenes; static fallback about 23 fps; added °C / K menu and forced light Fusion palette;
   placeholder GUI test replaced); merged into local `main` (`--no-ff`), tagged `phase-12`.
   Not pushed.
+- 2026-12-07 — Phase 13 plan `GO` with the proposed defaults: 30-minute stress run as a script,
+  short version in the suite; "valid" = passes validation (rejections and convergence failures
+  are handled and reported); dark theme for the Qt chrome only; speedups only with identical
+  results; settings in an INI file in the user config folder; Q6 (schematic labels) and Q7
+  (worker-thread coverage hook) included.
 
 ## Phase reports
 
@@ -1399,3 +1404,60 @@ Deviations from plan:
   enum).
 
 Next phase:       Phase 13 — Hardening & Polish
+
+## Phase 13 — Hardening & Polish — READY FOR REVIEW
+
+Delivered:
+- **Error reports (exit 1).** `services/errors.py` turns any exception into an `ErrorReport` (title, summary, details, hints, traceback). Each `RadthermError` subclass gets its own title and hints; `ConfigError` lists every problem; `ConvergenceError` shows the iterations, residual and tolerance. `interface/error_dialog.py` is a non-modal dialog with *Show details* and *Open log folder*. Run, export, open-case, preset and MP4 failures and the excepthook all use it, and the worker sends the report object.
+- **Input-range warnings (exit 2).** `validate()` captures the `radtherm.*` WARNING records of the calling thread (`services/logs.capture_warnings`) as advisories. The parameter panel shows them in an amber line, and Run stays enabled. Result warnings also get a 15 s status-bar note.
+- **Run-log viewer (exit 3).** A thread-local `run_context(run_id)` tags every log record with its run. `services/logs.py` parses the rotating log and its backups. `interface/log_viewer.py` (Help → Run log, Ctrl+L) filters by run, level and text.
+- **Settings (exit 4).** `interface/settings.py`: a QSettings INI at `<user config dir>/radtherm-gui.ini`, overridable with `RADTHERM_SETTINGS_FILE`. It saves the window geometry and dock state, theme, unit, export folder, and the last preset or case file (falling back to `pwr_reference` if that file is gone). The tests and scripts always use a temporary file.
+- **Profiling (exit 5).** `scripts/profile_hotspots.py` and `docs/performance.md`. No speedups were made: see Known issues.
+- **Theme (exit 6).** `interface/theme.py` with a Fusion palette and a stylesheet per theme (`resources/app_dark.qss`), switched from View → Theme or Ctrl+Shift+T. It applies whatever the OS mode is. The plots and drawings keep their light faces (Q3: the Qt chrome only).
+- **Shortcuts (exit 7).** `interface/shortcuts.py` is one table that drives the menu actions and the F1 dialog: Run, Pause, Cancel and Reset (new Simulation menu), tabs Ctrl+1…6, full screen, dock, log, theme. Space plays the animation only while the Flow tab has focus.
+- **Stress run (exit 8).** `tests/stress/harness.py` draws Hypothesis parameters through the services. It runs steady and transient solves, exports every 5th valid draw, checks finite temperatures, T_out > T_in, energy balance and convergence, and records every outcome. `tests/stress/test_stress_short.py` runs 100 draws in the suite; `scripts/stress_run.py` runs the timed version.
+- **Polish (Q6, Q7).** Schematic labels are no longer clipped (pipe moved left, labels tested at 3.8 in and 4.4 in widths). The worker QThread is traced for coverage.
+- `scripts/phase13_screenshots.py`: native platform, widget grabs only, temporary settings.
+
+Tests: 720 passed / 1 skipped (CoolProp not installed, as before); coverage 96 % (core
+physics/solver 99 %). Full suite 185 s on this machine.
+New tests: `tests/unit/services/test_errors.py` (7), `test_logs.py` (4), `test_advisories.py` (2),
+`tests/gui/test_error_dialogs.py` (6), `test_log_and_advisories.py` (2),
+`test_settings_theme_shortcuts.py` (7), `tests/stress/test_stress_short.py` (2), plus additions
+to `test_logging_setup.py` and `test_schematic_2d.py`.
+Lint / types: ruff ✅ (check + format)  mypy --strict ✅ (117 files)
+
+Numerical / behaviour checks:
+
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| 30-min stress run (seed 20261207, 1 681 batches) | 0 unhandled | 0 unhandled, 84 050 draws | ✅ |
+| Checks on every valid draw (finite T, T_out > T_in, energy balance ≤ 1e-8, converged; transient completed) | 0 failures | 0 failures (29 356 steady, 17 932 transient runs, 5 871 export sets) | ✅ |
+| Draws rejected by validation | handled `ConfigError` | 54 694, all handled | ✅ |
+| Slowest valid draw (steady + transient + export) | — | 0.66 s | info |
+| Short stress test in the suite (100 draws, seed 13) | 0 failures | 0 failures | ✅ |
+| Every `RadthermError` subclass has its own title and hints | exact | exact | ✅ |
+| Settings round trip across two windows; missing case file falls back | exact | exact | ✅ |
+| Shortcut table: every entry bound, no duplicate key sequences | exact | exact | ✅ |
+| Steady solve, `pwr_reference` (cProfile) | — | 0.009 s (2 Picard iterations) | info |
+| 100 s transient, 1 000 steps (cProfile) | — | 1.35 s | info |
+| Results-folder export of that transient (cProfile) | — | 16.7 s (Excel 11.7 s) | info |
+| 3D scene build + render / 50 flow frames (off-screen, cProfile) | — | 1.84 s / 1.13 s | info |
+
+Artifacts: `artifacts/phase-13/`: `stress.md`; `profile/*.txt` (6 tasks); `dark_summary.png`, `dark_plots.png`, `dark_3d.png`, `error_dialog.png`, `log_viewer.png`, `shortcuts_dialog.png`.
+
+Known issues:
+- About 65 % of stress draws are rejected by validation, mostly because high power with low flow reaches saturation. This is expected for independent uniform draws over the full input ranges. The 29 356 valid draws still cover the whole range of every field.
+- No speedups were made (Q4: only with identical results). The results-folder export of a long transient takes about 17 s, about 12 s of it in openpyxl writing the Excel file. It runs on the GUI thread, so the window does not respond for that time. `docs/performance.md` lists three candidates for later (Excel export, per-step input checks in transient hydraulics, pellet-stack merging).
+- In the convergence error dialog, the iteration / residual numbers appear twice: once in the exception message and once in the structured details.
+- Correlation-choice lines are logged at WARNING, so the advisory capture only listens during `validate()`. Otherwise every run's correlation lines would look like advisories.
+- The lines of the worker's trace hook itself stay unmeasured by coverage.
+
+Deviations from plan:
+- The stress harness lives in `tests/stress/harness.py`; `scripts/stress_run.py` imports it through `sys.path`.
+- The short stress test uses 100 draws instead of about 50, which is still fast.
+- Ctrl+R moved from the Run button to a window action in a new **Simulation** menu (Run / Pause / Cancel / Reset), so all shortcuts come from one table.
+- `create_window()` now restores the saved session (last preset or case file, theme, unit, layout).
+- The flow schematic's channel and pump moved left (Q6) instead of only shrinking the labels.
+
+Next phase:       Phase 14 — Packaging, Docs & Release v1.0.0

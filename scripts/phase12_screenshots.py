@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import os
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -98,6 +99,9 @@ def main() -> int:
         print("run on the native platform (unset QT_QPA_PLATFORM)", file=sys.stderr)
         return 2
     OUT.mkdir(parents=True, exist_ok=True)
+    os.environ.setdefault(
+        "RADTHERM_SETTINGS_FILE", str(Path(tempfile.mkdtemp()) / "radtherm-gui.ini")
+    )  # deterministic start, and the user's own settings stay untouched
     app = create_app([])
     win = create_window()
     win.show()

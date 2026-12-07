@@ -218,7 +218,9 @@ def test_app_main_and_excepthook(
         assert win.isVisible()
         assert win.panel.case is not None and win.panel.case.metadata.name == "PWR reference"
         sys.excepthook(ValueError, ValueError("boom"), None)
-        assert win.last_error == "Unexpected error: ValueError: boom"
+        assert win.last_report is not None
+        assert win.last_report.title == "Unexpected error"
+        assert win.last_report.details == ("boom",)
     finally:
         sys.excepthook = previous
         for win in windows:

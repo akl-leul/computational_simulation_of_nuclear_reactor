@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import os
+import tempfile
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -15,6 +16,10 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 os.environ.setdefault("PYVISTA_OFF_SCREEN", "true")
+# GUI settings go to a throw-away file: tests never read or write the user's real settings.
+os.environ["RADTHERM_SETTINGS_FILE"] = str(
+    Path(tempfile.mkdtemp(prefix="radtherm-test-settings-")) / "radtherm-gui.ini"
+)
 
 
 @pytest.fixture

@@ -16,6 +16,7 @@ from radtherm.physics.properties import PropertyProvider
 from radtherm.solver.steady import SteadySolver
 from radtherm.solver.transient import CancelCallback, ProgressCallback, TransientSolver
 from radtherm.utils.exceptions import ConfigError
+from radtherm.utils.logging_setup import run_context
 
 __all__ = ["Mode", "SimulationService"]
 
@@ -61,6 +62,19 @@ class SimulationService:
         Raises:
             ConfigError: For transient mode without a scenario, or an unknown mode.
         """
+        if run_id is None:
+            return self._run(case, mode, run_id, progress, cancel)
+        with run_context(run_id):
+            return self._run(case, mode, run_id, progress, cancel)
+
+    def _run(
+        self,
+        case: RadthermCase,
+        mode: Mode,
+        run_id: str | None,
+        progress: ProgressCallback | None,
+        cancel: CancelCallback | None,
+    ) -> SteadyResult | TransientResult:
         if mode == "steady":
             return self.run_steady(case, run_id=run_id)
         if mode == "transient":

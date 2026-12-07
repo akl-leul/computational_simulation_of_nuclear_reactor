@@ -22,6 +22,7 @@ from typing import Any
 
 from radtherm.config.case import RadthermCase
 from radtherm.config.loader import case_to_dict, parse_case
+from radtherm.services.logs import capture_warnings
 from radtherm.utils.exceptions import ConfigError
 from radtherm.utils.units import celsius_to_kelvin, kelvin_to_celsius
 
@@ -309,11 +310,16 @@ class FieldError:
 
 @dataclass(frozen=True)
 class ValidationOutcome:
-    """Result of :func:`validate`: the case, or the problems (never both)."""
+    """Result of :func:`validate`: the case, or the problems (never both).
+
+    ``advisories`` are input-range warnings the models logged while validating (the case is still
+    valid), e.g. an outlet temperature close to saturation.
+    """
 
     case: RadthermCase | None
     errors: tuple[FieldError, ...] = ()
     summary: str = ""
+    advisories: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -369,16 +375,22 @@ def validate(values: Mapping[str, Value], base: RadthermCase) -> ValidationOutco
         section name (e.g. ``"geometry"``).
     """
     data = build_case(values, base)
-    try:
-        case = parse_case(data, source="GUI")
-    except ConfigError as exc:
+    failure: ConfigError | None = None
+    case: RadthermCase | None = None
+    with capture_warnings() as warnings:
+        try:
+            case = parse_case(data, source="GUI")
+        except ConfigError as exc:
+            failure = exc
+    advisories = tuple(dict.fromkeys(warnings))
+    if failure is not None:
         kind = str(data["scenario"]["kind"])
         errors: list[FieldError] = []
-        for line in exc.problems or (str(exc),):
+        for line in failure.problems or (str(failure),):
             location, _, message = line.partition(": ")
             if not message:
                 location, message = "", line
             keys = _match(location, message, kind) or [location.split(".", 1)[0] or "case"]
             errors.extend(FieldError(k, line) for k in keys)
-        return ValidationOutcome(None, tuple(errors), str(exc))
-    return ValidationOutcome(case)
+        return ValidationOutcome(None, tuple(errors), str(failure), advisories)
+    return ValidationOutcome(case, advisories=advisories)

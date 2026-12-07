@@ -32,7 +32,8 @@ __all__ = [
     "FlowSchematic",
 ]
 
-CHANNEL_X = (0.42, 0.58)
+CHANNEL_X = (0.22, 0.38)
+"""Channel left / right edge; left of centre so the value labels fit on the right."""
 CHANNEL_BOTTOM = 0.18
 CHANNEL_TOP = 0.88
 DASH_SPACING = 0.07
@@ -41,7 +42,7 @@ DASH_LENGTH = 0.035
 DASH_SPEED_PER_M_S = 0.03
 """Dash speed in figure units per second of animation phase per m/s of mean velocity."""
 GRADIENT_ROWS = 256
-PUMP_CENTRE = (0.5, 0.08)
+PUMP_CENTRE = (0.30, 0.08)
 PUMP_RADIUS = 0.05
 NORM_EPS = 1e-9
 """Colour-range width used when T_in = T_out."""
@@ -165,16 +166,16 @@ class FlowSchematic:
             Polygon([(cx - r, cy - r * 0.8), (cx + r, cy - r * 0.8), (cx, cy + r)], color="black")
         )
         font = FONT_SIZES["label"]
-        self.inlet_text = self.ax.text(x1 + 0.05, CHANNEL_BOTTOM, "", fontsize=font, va="center")
-        self.outlet_text = self.ax.text(x1 + 0.05, CHANNEL_TOP, "", fontsize=font, va="center")
+        self.inlet_text = self.ax.text(x1 + 0.04, CHANNEL_BOTTOM, "", fontsize=font, va="center")
+        self.outlet_text = self.ax.text(x1 + 0.04, CHANNEL_TOP, "", fontsize=font, va="center")
         self.state_text = self.ax.text(cx + PUMP_RADIUS + 0.03, cy, "", fontsize=font, va="center")
         self.ax.text(
             0.5, 0.995, SCHEMATIC_LABEL, fontsize=FONT_SIZES["legend"], ha="center", va="top"
         )
         self.ax.annotate(
             "",
-            xy=(0.5, 0.975),
-            xytext=(0.5, 0.93),
+            xy=(cx, 0.975),
+            xytext=(cx, 0.93),
             arrowprops={"arrowstyle": "->", "color": "black"},
         )
         self.dashes = LineCollection([], colors="white", linewidths=2.0, alpha=0.9)
