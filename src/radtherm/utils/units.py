@@ -6,7 +6,15 @@ phases that first need them.
 
 from __future__ import annotations
 
-__all__ = ["ZERO_CELSIUS_K", "celsius_to_kelvin", "kelvin_to_celsius"]
+import numpy as np
+from numpy.typing import ArrayLike, NDArray
+
+__all__ = [
+    "ZERO_CELSIUS_K",
+    "celsius_to_kelvin",
+    "kelvin_to_celsius",
+    "kelvin_to_celsius_array",
+]
 
 ZERO_CELSIUS_K = 273.15
 """Temperature of 0 °C expressed in kelvin (exact by definition)."""
@@ -34,3 +42,15 @@ def kelvin_to_celsius(temp_K: float) -> float:
         Temperature in °C.
     """
     return temp_K - ZERO_CELSIUS_K
+
+
+def kelvin_to_celsius_array(temp_K: ArrayLike) -> NDArray[np.float64]:
+    """Element-wise kelvin → degrees Celsius for arrays (display boundary).
+
+    Args:
+        temp_K: Temperatures in K (any array-like).
+
+    Returns:
+        Temperatures in °C as a float64 array.
+    """
+    return np.asarray(temp_K, dtype=np.float64) - ZERO_CELSIUS_K
