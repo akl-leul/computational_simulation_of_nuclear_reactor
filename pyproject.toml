@@ -51,6 +51,7 @@ dev = [
     "mypy>=1.10",
     "pre-commit>=3.6",
     "pyinstaller>=6.3",
+    "hatchling>=1.21",
 ]
 
 [project.scripts]
