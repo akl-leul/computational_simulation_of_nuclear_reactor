@@ -76,13 +76,22 @@ select = ["E", "F", "W", "I", "N", "UP", "B", "SIM", "RUF", "D"]
 ignore = [
     "D105", # magic-method docstrings
     "D107", # __init__ docstrings (documented on the class)
+    # Physics naming: symbols and unit suffixes keep their case (T_fuel_K, Re, saturation_temperature_K).
+    "N802",
+    "N803",
+    "N806",
+    "N815",
+    "N816",
 ]
+
+# Physics notation in docstrings/messages is intentional.
+allowed-confusables = ["−", "ρ", "μ", "ε", "ν", "α", "γ", "σ", "×", "·", "’"]
 
 [tool.ruff.lint.pydocstyle]
 convention = "google"
 
 [tool.ruff.lint.per-file-ignores]
-"tests/**" = ["D"]
+"tests/**" = ["D", "RUF043"]  # match= patterns are plain field names
 "scripts/**" = ["D"]
 
 [tool.ruff.lint.isort]
@@ -92,6 +101,7 @@ known-first-party = ["radtherm"]
 [tool.mypy]
 python_version = "3.11"
 strict = true
+plugins = ["pydantic.mypy"]
 mypy_path = "src"
 packages = ["radtherm"]
 warn_unreachable = true
@@ -100,6 +110,11 @@ pretty = true
 [[tool.mypy.overrides]]
 module = ["pyvista.*", "pyvistaqt.*", "vtk.*", "vtkmodules.*", "CoolProp.*", "imageio.*", "imageio_ffmpeg.*"]
 ignore_missing_imports = true
+
+[tool.pydantic-mypy]
+init_forbid_extra = true
+init_typed = true
+warn_required_dynamic_aliases = true
 
 # ---------------------------------------------------------------- pytest
 [tool.pytest.ini_options]

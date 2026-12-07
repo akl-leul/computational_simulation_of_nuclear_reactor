@@ -15,6 +15,8 @@ Hierarchy::
 
 from __future__ import annotations
 
+from collections.abc import Sequence
+
 __all__ = [
     "ConfigError",
     "ConvergenceError",
@@ -29,7 +31,15 @@ class RadthermError(Exception):
 
 
 class ConfigError(RadthermError):
-    """Invalid, inconsistent or non-physical configuration input."""
+    """Invalid, inconsistent or non-physical configuration input.
+
+    Attributes:
+        problems: One human-readable line per violation, so a GUI can list all of them.
+    """
+
+    def __init__(self, message: str, *, problems: Sequence[str] = ()) -> None:
+        super().__init__(message)
+        self.problems: tuple[str, ...] = tuple(problems)
 
 
 class PhysicsRangeError(RadthermError):

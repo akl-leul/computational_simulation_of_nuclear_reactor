@@ -27,3 +27,9 @@ def test_convergence_diagnostics() -> None:
     assert "iterations=100" in text
     with pytest.raises(RadthermError):
         raise err
+
+
+def test_config_error_problems() -> None:
+    err = ConfigError("bad input", problems=["a: wrong", "b: wrong"])
+    assert err.problems == ("a: wrong", "b: wrong")
+    assert ConfigError("plain").problems == ()
