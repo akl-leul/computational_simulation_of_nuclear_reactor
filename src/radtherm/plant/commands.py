@@ -20,8 +20,15 @@ __all__ = [
     "ReactorTrip",
     "Resume",
     "SetExternalReactivity",
+    "SetFeedwater",
+    "SetLoadSetpoint",
+    "SetPressurizerHeaters",
+    "SetSpray",
     "SetTimeScale",
+    "StartRCP",
     "Step",
+    "StopRCP",
+    "TurbineTrip",
 ]
 
 TIME_SCALES: tuple[float, ...] = (1.0, 2.0, 5.0, 10.0, 60.0)
@@ -69,6 +76,85 @@ class ReactorTrip(Command):
 
     def describe(self) -> str:  # noqa: D102
         return f"reactor trip ({self.reason})"
+
+
+@dataclass(frozen=True)
+class StartRCP(Command):
+    """Start reactor coolant pump ``loop`` (1-based); its speed ramps up over the start time."""
+
+    loop: int
+
+    def describe(self) -> str:  # noqa: D102
+        return f"RCP {self.loop} start"
+
+
+@dataclass(frozen=True)
+class StopRCP(Command):
+    """Stop reactor coolant pump ``loop`` (1-based); its loop flow coasts down."""
+
+    loop: int
+    needs_confirmation: ClassVar[bool] = True
+
+    def describe(self) -> str:  # noqa: D102
+        return f"RCP {self.loop} stop"
+
+
+@dataclass(frozen=True)
+class SetLoadSetpoint(Command):
+    """Turbine load setpoint as a fraction of full electric power (0 … 1)."""
+
+    fraction: float
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.fraction <= 1.0:
+            raise ValueError("load setpoint must be within 0 … 1")
+
+    def describe(self) -> str:  # noqa: D102
+        return f"load setpoint {100.0 * self.fraction:.1f} %"
+
+
+@dataclass(frozen=True)
+class SetPressurizerHeaters(Command):
+    """Pressurizer heater power (W), limited to the installed power."""
+
+    power_W: float
+
+    def describe(self) -> str:  # noqa: D102
+        return f"pressurizer heaters {self.power_W / 1e3:.0f} kW"
+
+
+@dataclass(frozen=True)
+class SetSpray(Command):
+    """Pressurizer spray flow (kg/s), limited to the spray capacity."""
+
+    flow_kg_s: float
+
+    def describe(self) -> str:  # noqa: D102
+        return f"pressurizer spray {self.flow_kg_s:.1f} kg/s"
+
+
+@dataclass(frozen=True)
+class SetFeedwater(Command):
+    """Feedwater of SG ``sg`` (1-based): automatic level control, or a manual flow."""
+
+    sg: int
+    auto: bool
+    flow_kg_s: float = 0.0
+
+    def describe(self) -> str:  # noqa: D102
+        mode = "auto" if self.auto else f"manual {self.flow_kg_s:.0f} kg/s"
+        return f"feedwater SG {self.sg} {mode}"
+
+
+@dataclass(frozen=True)
+class TurbineTrip(Command):
+    """Trip the turbine: stop valves close, the generator breaker opens."""
+
+    reason: str = "manual turbine trip"
+    needs_confirmation: ClassVar[bool] = True
+
+    def describe(self) -> str:  # noqa: D102
+        return f"turbine trip ({self.reason})"
 
 
 @dataclass(frozen=True)

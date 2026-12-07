@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from radtherm.plant.config import PCM
 
-__all__ = ["HotRodStatus", "PlantState"]
+__all__ = ["HotRodStatus", "PlantState", "PressurizerState", "RcsState", "SecondaryState"]
 
 
 @dataclass(frozen=True)
@@ -36,12 +36,89 @@ class HotRodStatus:
 
 
 @dataclass(frozen=True)
+class RcsState:
+    """Reactor coolant system (per-loop tuples have one entry per loop).
+
+    Attributes:
+        upper_plenum_K: Upper plenum (vessel outlet mixing) temperature.
+        hot_leg_K, sg_inlet_K, sg_outlet_K, cold_leg_K: Loop node temperatures.
+        loop_flow_kg_s: Loop flows.
+        pump_speed: Pump speed fractions (coasting pumps: W/W_n).
+        pump_running: Whether each pump motor is on.
+        sg_heat_W: Heat into each SG secondary over the last step.
+    """
+
+    upper_plenum_K: float
+    hot_leg_K: tuple[float, ...]
+    sg_inlet_K: tuple[float, ...]
+    sg_outlet_K: tuple[float, ...]
+    cold_leg_K: tuple[float, ...]
+    loop_flow_kg_s: tuple[float, ...]
+    pump_speed: tuple[float, ...]
+    pump_running: tuple[bool, ...]
+    sg_heat_W: tuple[float, ...]
+
+    @property
+    def average_K(self) -> float:
+        """Loop T_avg = mean over loops of (T_hot + T_cold)/2 (the T_avg program's variable)."""
+        n = len(self.hot_leg_K)
+        return sum(0.5 * (h + c) for h, c in zip(self.hot_leg_K, self.cold_leg_K, strict=True)) / n
+
+    @property
+    def total_flow_kg_s(self) -> float:
+        """Σ loop flows."""
+        return float(sum(self.loop_flow_kg_s))
+
+
+@dataclass(frozen=True)
+class PressurizerState:
+    """Pressurizer: pressure, liquid inventory, level, heaters, spray and the last surge."""
+
+    pressure_Pa: float
+    liquid_mass_kg: float
+    level_fraction: float
+    heater_W: float
+    spray_kg_s: float
+    surge_kg_s: float
+
+
+@dataclass(frozen=True)
+class SecondaryState:
+    """Steam generators (per-loop tuples), turbine-generator and condenser."""
+
+    steam_pressure_Pa: tuple[float, ...]
+    water_kg: tuple[float, ...]
+    swell_lag: tuple[float, ...]
+    level_fraction: tuple[float, ...]
+    turbine_flow_kg_s: tuple[float, ...]
+    dump_flow_kg_s: tuple[float, ...]
+    feed_flow_kg_s: tuple[float, ...]
+    feed_integral_kg_s: tuple[float, ...]
+    feed_auto: tuple[bool, ...]
+    feed_manual_kg_s: tuple[float, ...]
+    valve: float
+    load_setpoint: float
+    load_reference: float
+    turbine_input_W: float
+    electric_W: float
+    condenser_W: float
+    turbine_speed: float
+    turbine_tripped: bool = False
+
+    @property
+    def steam_flow_kg_s(self) -> float:
+        """Total steam to the turbine."""
+        return float(sum(self.turbine_flow_kg_s))
+
+
+@dataclass(frozen=True)
 class PlantState:
     """The whole plant at one instant (SI units, K).
 
     Core: relative fission power ``n``, normalised precursors, decay-heat groups, lumped fuel
-    and moderator temperatures, core inlet temperature and flow, rod-bank insertion (0 out … 1
-    in) with targets and speeds, external reactivity and the reactivity components.
+    and moderator temperatures, core inlet temperature (the downcomer) and heated-core flow,
+    rod-bank insertion (0 out … 1 in) with targets and speeds, external reactivity and the
+    reactivity components. Then the RCS, the pressurizer and the secondary side.
     """
 
     time_s: float
@@ -61,6 +138,9 @@ class PlantState:
     rho_external: float
     thermal_power_W: float
     nominal_power_W: float
+    rcs: RcsState
+    pressurizer: PressurizerState
+    secondary: SecondaryState
     tripped: bool = False
     trip_cause: str = ""
     trip_time_s: float | None = None
