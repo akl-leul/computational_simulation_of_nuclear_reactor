@@ -249,6 +249,7 @@ drawings keep their own colours so they print well.
 | `Ctrl+4` | Result tab 4 |
 | `Ctrl+5` | Result tab 5 |
 | `Ctrl+6` | Result tab 6 |
+| `Ctrl+7` | Result tab 7 |
 | `Ctrl+L` | Run-log viewer |
 | `Ctrl+D` | Show / hide the Parameters panel |
 | `Ctrl+Shift+T` | Toggle light / dark theme |

@@ -36,6 +36,7 @@ from radtherm.interface.error_dialog import ErrorDialog
 from radtherm.interface.flow_view import FlowTab, RecordingJob
 from radtherm.interface.log_viewer import LogViewer
 from radtherm.interface.parameters import ParameterPanel
+from radtherm.interface.plant.plant_tab import PlantTab
 from radtherm.interface.plot_widgets import PlotsTab
 from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
 from radtherm.interface.settings import AppSettings
@@ -92,6 +93,7 @@ TAB_BLUEPRINT = "Blueprint"
 TAB_3D = "3D View"
 TAB_FLOW = "Flow / Ride the Flow"
 TAB_DATA = "Data Table"
+TAB_PLANT = "Power Plant"
 
 
 def icon_path() -> Path:
@@ -175,6 +177,7 @@ class MainWindow(QMainWindow):
         self.viewer = Viewer3D(self.time_cursor)
         self.flow = FlowTab(self.time_cursor)
         self.data = DataTab(self.time_cursor)
+        self.plant = PlantTab()
         for widget, title in (
             (self.summary, TAB_SUMMARY),
             (self.plots, TAB_PLOTS),
@@ -182,6 +185,7 @@ class MainWindow(QMainWindow):
             (self.viewer, TAB_3D),
             (self.flow, TAB_FLOW),
             (self.data, TAB_DATA),
+            (self.plant, TAB_PLANT),
         ):
             self.results.add(widget, title)
         self.setCentralWidget(self.results)
@@ -294,6 +298,15 @@ class MainWindow(QMainWindow):
         units = view.addMenu("Temperature &unit")
         for unit in TemperatureUnit:
             self._action(units, unit.value, lambda u=unit: self.set_unit(u))  # type: ignore[misc]
+
+        plant = bar.addMenu("&Plant")
+        self._action(
+            plant, "Show the &Power Plant", lambda: self.results.setCurrentWidget(self.plant)
+        )
+        open_window = self._action(
+            plant, "Open 3D in &separate window", lambda: self.plant.start("window")
+        )
+        open_window.setEnabled(self.plant.available)
 
         help_menu = bar.addMenu("&Help")
         self._action(help_menu, "&Keyboard shortcuts", self.show_shortcuts, "shortcuts")
@@ -710,6 +723,7 @@ class MainWindow(QMainWindow):
             self.controller.wait()
         self.summary.timer.stop()
         self.flow.timer.stop()
+        self.plant.stop()
         self.viewer.host.close()
         self.flow.host.close()
         self.settings.save_window(self.saveGeometry(), self.saveState())
