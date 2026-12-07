@@ -4,7 +4,7 @@
 
 This report documents **numerical verification**: the discrete equations are compared with analytical solutions, conservation laws and limiting cases of the same model. It is **not experimental validation**. RADTHERM is an educational tool.
 
-- RADTHERM version: 0.0.1
+- RADTHERM version: 1.0.0
 - Generated: 2026-12-07, full run, reference case `pwr_reference`
 - Result: **all checks passed** (25 records, master prompt §4 criteria)
 
