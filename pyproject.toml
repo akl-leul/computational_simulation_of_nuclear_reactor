@@ -108,7 +108,10 @@ warn_unreachable = true
 pretty = true
 
 [[tool.mypy.overrides]]
-module = ["scipy.*", "pyvista.*", "pyvistaqt.*", "vtk.*", "vtkmodules.*", "CoolProp.*", "imageio.*", "imageio_ffmpeg.*"]
+module = [
+    "scipy.*", "pandas.*", "pyvista.*", "pyvistaqt.*", "vtk.*", "vtkmodules.*", "CoolProp.*",
+    "imageio.*", "imageio_ffmpeg.*",
+]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

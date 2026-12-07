@@ -18,9 +18,11 @@ def test_module_version() -> None:
     assert __version__ in proc.stdout
 
 
-def test_run_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["run", "--mode", "steady"]) == EXIT_NOT_IMPLEMENTED
-    assert "Phase 05" in capsys.readouterr().err
+def test_run_transient_not_implemented(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run", "--preset", "pwr_reference", "--mode", "transient"]) == (
+        EXIT_NOT_IMPLEMENTED
+    )
+    assert "Phase 06" in capsys.readouterr().err
 
 
 def test_no_command_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
