@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 05 — Coolant Energy & Coupled Steady-State Solver
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -14,7 +14,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ✅ | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
-| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 PLAN | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
+| 05 | Coolant Energy & Coupled Steady-State Solver | 🔄 EXECUTE | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ⏳ | — |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
 | 08 | 2D Engineering Visualization | ⏳ | — |
@@ -55,6 +55,10 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   at inlet plenum; even spacer-grid placement; laminar Nu = 4.36 (branch unreachable at min flow);
   `physics/hydraulics.py`; physics returns reports, solver logs once per run.
 - 2026-12-07 — Phase 04 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-04`. Not pushed.
+- 2026-12-07 — Phase 05 plan `GO` with defaults: V3 at faces normalized by the coolant rise (cell
+  values reported, order ≈ 1); march with radial wall heat; lagged cellwise c_p; new SteadyResult
+  fields as arrays; T_b ≥ T_sat error, T_w ≥ T_sat warning; CSV/JSON layout + thin
+  SimulationService + `--preset`; runtime test < 1 s; relax T_b only, residual over all fields.
 
 ## Phase reports
 
