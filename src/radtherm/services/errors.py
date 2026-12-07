@@ -18,6 +18,10 @@ from radtherm.utils.exceptions import (
     ConvergenceError,
     ExportError,
     PhysicsRangeError,
+    PlantConfigError,
+    PlantError,
+    PlantRangeError,
+    PlantRuntimeError,
     RadthermError,
 )
 
@@ -70,6 +74,8 @@ def describe(exc: BaseException, *, with_traceback: bool = True) -> ErrorReport:
         else ""
     )
     kind = type(exc).__name__
+    if isinstance(exc, PlantError):
+        return _plant_report(exc, kind, tb)
     if isinstance(exc, ConfigError):
         problems = exc.problems or tuple(str(exc).splitlines()[1:]) or (str(exc),)
         return ErrorReport(
@@ -140,3 +146,44 @@ def describe(exc: BaseException, *, with_traceback: bool = True) -> ErrorReport:
 def report_for_message(message: str, *, title: str = "RADTHERM") -> ErrorReport:
     """A report for a plain message (no exception), e.g. "this tab has nothing to save"."""
     return ErrorReport("Message", title, message)
+
+
+_PLANT_HINT = "The plant model is simplified and educational; see Help → Plant model."
+
+
+def _plant_report(exc: PlantError, kind: str, tb: str) -> ErrorReport:
+    """Reports for the Power Plant add-on's errors (one title per class)."""
+    if isinstance(exc, PlantConfigError):
+        problems = exc.problems or (str(exc),)
+        return ErrorReport(
+            kind,
+            "Invalid plant settings",
+            "The plant configuration or scenario is invalid or non-physical.",
+            tuple(problems),
+            ("Correct the listed values in the plant TOML or the scenario.", LOG_HINT),
+            tb,
+        )
+    if isinstance(exc, PlantRangeError):
+        return ErrorReport(
+            kind,
+            "Plant model out of range",
+            _first_line(exc),
+            (),
+            ("The plant left the range the simplified model covers.", _PLANT_HINT, LOG_HINT),
+            tb,
+        )
+    if isinstance(exc, PlantRuntimeError):
+        return ErrorReport(
+            kind,
+            "Power Plant problem",
+            _first_line(exc),
+            (),
+            (
+                "If the 3D view failed, use Plant → Open in separate window, or lower the "
+                "quality preset.",
+                "The plant model keeps running; the console and trends still work.",
+                LOG_HINT,
+            ),
+            tb,
+        )
+    return ErrorReport(kind, "Power Plant error", _first_line(exc), (), (_PLANT_HINT, LOG_HINT), tb)
