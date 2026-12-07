@@ -16,7 +16,7 @@ import threading
 import time
 from enum import Enum
 
-from PySide6.QtCore import QObject, QThread, Signal, Slot
+from PySide6.QtCore import QObject, Qt, QThread, Signal, Slot
 
 from radtherm.services.simulation_service import Mode, SimulationService
 from radtherm.services.types import RadthermCase, RadthermError, TransientProgress, TransientResult
@@ -160,7 +160,9 @@ class RunController(QObject):
         worker.cancelled.connect(self._on_cancelled)
         worker.failed.connect(self._on_failed)
         for signal in (worker.finished, worker.cancelled, worker.failed):
-            signal.connect(thread.quit)
+            # Direct: quit from the worker thread, so wait() on the GUI thread cannot deadlock
+            # on a queued quit (QThread.quit is thread-safe).
+            signal.connect(thread.quit, Qt.ConnectionType.DirectConnection)
         thread.finished.connect(self._on_thread_finished)
         self._thread, self._worker = thread, worker
         self._set_state(RunState.RUNNING)

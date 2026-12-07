@@ -1,4 +1,566 @@
-"""GUI module: main_window.
+"""Main window: parameter dock, result tabs, menus, status bar, About and error dialogs.
 
-Owner: Leul A. Kassahun. Implemented in Phase 12.
+The window owns one :class:`TimeCursor` shared by every result tab and one :class:`RunController`.
+Exports go through :class:`ExportService`; each menu action asks for a target with a file dialog
+and then calls a path-taking method (``export_csv(dir)`` …) that tests call directly.
+
+Owner: Leul A. Kassahun.
 """
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Callable
+from pathlib import Path
+from typing import Any, TypeVar
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction, QCloseEvent, QIcon, QKeySequence
+from PySide6.QtWidgets import (
+    QComboBox,
+    QDialog,
+    QDialogButtonBox,
+    QDockWidget,
+    QFileDialog,
+    QLabel,
+    QMainWindow,
+    QMessageBox,
+    QProgressDialog,
+    QVBoxLayout,
+    QWidget,
+)
+
+from radtherm.interface.blueprint_view import BlueprintTab
+from radtherm.interface.dashboard import SummaryTab
+from radtherm.interface.flow_view import FlowTab, RecordingJob
+from radtherm.interface.parameters import ParameterPanel
+from radtherm.interface.plot_widgets import PlotsTab
+from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
+from radtherm.interface.simulation_controls import SimulationControls
+from radtherm.interface.viewer_3d import Viewer3D
+from radtherm.interface.workers import RunController, RunState
+from radtherm.services.export_service import ExportService
+from radtherm.services.presets import PresetService
+from radtherm.services.simulation_service import Mode
+from radtherm.services.types import RadthermCase, RadthermError, Result, TransientResult
+from radtherm.version import __version__
+from radtherm.visualization.blueprint import THEMES
+from radtherm.visualization.recording import PNG_SCALES
+from radtherm.visualization.recording import save_png as save_scene_png
+from radtherm.visualization.style import TemperatureUnit
+
+__all__ = [
+    "DEFAULT_PRESET",
+    "DISCLAIMER",
+    "NOT_CFD",
+    "TEAM",
+    "AboutDialog",
+    "MainWindow",
+    "icon_path",
+]
+
+_LOG = logging.getLogger(__name__)
+_T = TypeVar("_T")
+DEFAULT_PRESET = "pwr_reference"
+WINDOW_TITLE = "RADTHERM: PWR fuel-channel thermal-hydraulics (educational)"
+WINDOW_SIZE = (1440, 900)
+DOCK_WIDTH_PX = 380
+RESOURCES = Path(__file__).with_name("resources")
+DISCLAIMER = (
+    "Educational tool: not for licensing, safety qualification or operational decisions. "
+    "Results are checked by numerical verification only."
+)
+NOT_CFD = "The flow animation is a visualization of the 1D model, not CFD."
+TEAM: tuple[tuple[str, str], ...] = (
+    ("Leul A. Kassahun", "project lead and software integration"),
+    ("Geleta S. Jarso", "thermal modelling"),
+    ("Imran N. Abajebal", "fluid mechanics"),
+    ("Mulisa T. Chali", "numerical methods and verification"),
+    ("Siyam S. Buzuneh", "visualization and documentation"),
+)
+AFFILIATION = "Group 3, Dept. of Nuclear Engineering, Shaggar Institute of Technology"
+LOG_HINT = "Details are in the log file."
+TAB_SUMMARY = "Summary"
+TAB_PLOTS = "2D Plots"
+TAB_BLUEPRINT = "Blueprint"
+TAB_3D = "3D View"
+TAB_FLOW = "Flow / Ride the Flow"
+TAB_DATA = "Data Table"
+
+
+def icon_path() -> Path:
+    """The application icon (SVG)."""
+    return RESOURCES / "radtherm.svg"
+
+
+class AboutDialog(QDialog):
+    """Version, run ID, disclaimer and team credits."""
+
+    def __init__(self, run_id: str = "", parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle("About RADTHERM")
+        team = "".join(f"<li><b>{name}</b>: {role}</li>" for name, role in TEAM)
+        run = f"<p>Last run ID: <code>{run_id}</code></p>" if run_id else ""
+        self.text = (
+            f"<h2>RADTHERM {__version__}</h2>"
+            "<p>Thermal-hydraulics of a simplified PWR fuel channel: fuel, gap, cladding and a "
+            "1D single-phase coolant subchannel.</p>"
+            f"{run}<p><b>{DISCLAIMER}</b></p><p>{NOT_CFD}</p>"
+            f"<p>Team:</p><ul>{team}</ul><p>{AFFILIATION}</p>"
+        )
+        label = QLabel(self.text)
+        label.setWordWrap(True)
+        label.setTextFormat(Qt.TextFormat.RichText)
+        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok)
+        buttons.accepted.connect(self.accept)
+        lay = QVBoxLayout(self)
+        lay.addWidget(label)
+        lay.addWidget(buttons)
+
+
+class MainWindow(QMainWindow):
+    """RADTHERM main window."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.setWindowTitle(WINDOW_TITLE)
+        self.resize(*WINDOW_SIZE)
+        if icon_path().is_file():
+            self.setWindowIcon(QIcon(str(icon_path())))
+        self.presets = PresetService()
+        self.exports = ExportService()
+        self.controller = RunController()
+        self.time_cursor = TimeCursor()
+        self.loaded_case: RadthermCase | None = None
+        self.last_error: str | None = None
+        self.recording: RecordingJob | None = None
+        self.unit = TemperatureUnit.CELSIUS
+
+        # dock: presets, parameters, run controls
+        self.preset_box = QComboBox()
+        self.preset_box.setAccessibleName("Preset")
+        for name in self.presets.names():
+            self.preset_box.addItem(name, name)
+        self.panel = ParameterPanel()
+        self.controls = SimulationControls()
+        dock_body = QWidget()
+        dock_lay = QVBoxLayout(dock_body)
+        dock_lay.addWidget(QLabel("Preset"))
+        dock_lay.addWidget(self.preset_box)
+        dock_lay.addWidget(self.panel, 1)
+        dock_lay.addWidget(self.controls)
+        self.dock = QDockWidget("Parameters", self)
+        self.dock.setObjectName("parametersDock")
+        self.dock.setWidget(dock_body)
+        self.dock.setMinimumWidth(DOCK_WIDTH_PX)
+        self.addDockWidget(Qt.DockWidgetArea.LeftDockWidgetArea, self.dock)
+
+        # central result tabs
+        self.results = ResultsView(self.time_cursor)
+        self.summary = SummaryTab(self.time_cursor)
+        self.plots = PlotsTab(self.time_cursor)
+        self.blueprint = BlueprintTab()
+        self.viewer = Viewer3D(self.time_cursor)
+        self.flow = FlowTab(self.time_cursor)
+        self.data = DataTab(self.time_cursor)
+        for widget, title in (
+            (self.summary, TAB_SUMMARY),
+            (self.plots, TAB_PLOTS),
+            (self.blueprint, TAB_BLUEPRINT),
+            (self.viewer, TAB_3D),
+            (self.flow, TAB_FLOW),
+            (self.data, TAB_DATA),
+        ):
+            self.results.add(widget, title)
+        self.setCentralWidget(self.results)
+        self.status_label = QLabel()
+        self.statusBar().addPermanentWidget(self.status_label)
+
+        self._build_menus()
+        self.preset_box.activated.connect(lambda _: self.load_preset(self._preset_choice()))
+        self.panel.caseChanged.connect(lambda _: self._case_changed())
+        self.controls.modeChanged.connect(lambda _: self._mode_changed())
+        self.controls.runRequested.connect(lambda mode: self.start_run(mode))
+        self.controls.pauseRequested.connect(self.controller.pause)
+        self.controls.resumeRequested.connect(self.controller.resume)
+        self.controls.cancelRequested.connect(self.controller.cancel)
+        self.controls.resetRequested.connect(self.reset)
+        self.controller.stateChanged.connect(self._state_changed)
+        self.controller.progress.connect(self.controls.set_progress)
+        self.controller.finished.connect(self._run_done)
+        self.controller.cancelled.connect(self._run_done)
+        self.controller.failed.connect(self._run_failed)
+        self.time_cursor.resultChanged.connect(lambda _: self._update_actions())
+        self._mode_changed()
+        self._update_actions()
+
+    # -- menus --------------------------------------------------------------------------------
+    def _action(
+        self, menu: Any, text: str, slot: Callable[[], object], shortcut: str | None = None
+    ) -> QAction:
+        action = QAction(text, self)
+        if shortcut:
+            action.setShortcut(QKeySequence(shortcut))
+        action.triggered.connect(lambda *_: slot())
+        menu.addAction(action)
+        return action
+
+    def _build_menus(self) -> None:
+        bar = self.menuBar()
+        file_menu = bar.addMenu("&File")
+        self._action(file_menu, "&Open case…", self._open_case, "Ctrl+O")
+        self.save_case_action = self._action(file_menu, "&Save case as…", self._save_case, "Ctrl+S")
+        preset_menu = file_menu.addMenu("Load &preset")
+        for name in self.presets.names():
+            self._action(preset_menu, name, lambda n=name: self.load_preset(n))  # type: ignore[misc]
+        file_menu.addSeparator()
+        self._action(file_menu, "E&xit", self.close, "Ctrl+Q")
+
+        export = bar.addMenu("&Export")
+        self.result_actions: list[QAction] = [
+            self._action(export, "Results as &CSV…", lambda: self._ask_dir(self.export_csv)),
+            self._action(export, "Results as &JSON…", self._export_json_dialog),
+            self._action(export, "Results as &Excel…", self._export_excel_dialog),
+        ]
+        png = export.addMenu("&PNG of the current view")
+        self.png_actions = [
+            self._action(png, f"{scale}×…", lambda s=scale: self._export_png_dialog(s))  # type: ignore[misc]
+            for scale in PNG_SCALES
+        ]
+        self.blueprint_action = self._action(
+            export, "&Blueprints (PDF)…", lambda: self._ask_dir(self.export_blueprints)
+        )
+        self.mp4_action = self._action(export, "Flow view as &MP4…", self._export_mp4_dialog)
+        export.addSeparator()
+        self.result_actions.append(
+            self._action(export, "Full results &folder…", lambda: self._ask_dir(self.export_folder))
+        )
+
+        view = bar.addMenu("&View")
+        view.addAction(self.dock.toggleViewAction())
+        units = view.addMenu("Temperature &unit")
+        for unit in TemperatureUnit:
+            self._action(units, unit.value, lambda u=unit: self.set_unit(u))  # type: ignore[misc]
+
+        help_menu = bar.addMenu("&Help")
+        self._action(help_menu, "&About RADTHERM", self.show_about)
+
+    def _update_actions(self) -> None:
+        has_result = self.time_cursor.result is not None
+        for action in self.result_actions:
+            action.setEnabled(has_result)
+        self.mp4_action.setEnabled(has_result)
+        self.blueprint_action.setEnabled(self.panel.case is not None)
+        self.save_case_action.setEnabled(self.panel.case is not None)
+
+    # -- cases --------------------------------------------------------------------------------
+    def _preset_choice(self) -> str:
+        return str(self.preset_box.currentData())
+
+    def load_preset(self, name: str) -> None:
+        """Load a bundled preset into the panel."""
+        self._guard(lambda: self.load_case(self.presets.load(name)), "load preset")
+        index = self.preset_box.findData(name)
+        if index >= 0:
+            self.preset_box.setCurrentIndex(index)
+
+    def load_case(self, case: RadthermCase) -> None:
+        """Put ``case`` in the panel (Reset returns to it)."""
+        self.loaded_case = case
+        self.panel.set_case(case)
+
+    def open_case(self, path: Path) -> None:
+        """Load a case TOML file."""
+        self._guard(lambda: self.load_case(self.presets.load_file(path)), "open case")
+
+    def save_case(self, path: Path) -> Path | None:
+        """Save the panel's case as TOML (None if the case is invalid)."""
+        case = self.panel.case
+        if case is None:
+            return None
+        return self._guard(lambda: self.presets.save_file(case, path), "save case")
+
+    def _open_case(self) -> None:
+        name, _ = QFileDialog.getOpenFileName(self, "Open case", "", "Case files (*.toml)")
+        if name:
+            self.open_case(Path(name))
+
+    def _save_case(self) -> None:
+        name, _ = QFileDialog.getSaveFileName(self, "Save case as", "", "Case files (*.toml)")
+        if name:
+            self.save_case(Path(name))
+
+    def _case_changed(self) -> None:
+        case = self.panel.case
+        self.blueprint.set_case(case)
+        self._refresh_can_run()
+        self._update_actions()
+
+    def _mode_changed(self) -> None:
+        self.panel.set_transient_fields_enabled(self.controls.mode == "transient")
+        self._refresh_can_run()
+
+    def _refresh_can_run(self) -> None:
+        case = self.panel.case
+        if case is None:
+            n = len(self.panel.errors)
+            self.controls.set_can_run(False, f"{n} invalid parameter(s)" if n else "no case")
+        elif self.controls.mode == "transient" and case.scenario.kind == "none":
+            self.controls.set_can_run(False, "transient mode needs a scenario")
+        else:
+            self.controls.set_can_run(True)
+        self._update_status()
+
+    # -- runs ---------------------------------------------------------------------------------
+    def start_run(self, mode: Mode) -> str | None:
+        """Start a run of the panel's case; returns its run ID (None if it cannot run)."""
+        case = self.panel.case
+        if case is None or self.controller.running:
+            return None
+        if mode == "transient" and case.scenario.kind == "none":
+            self.show_error("Transient mode needs a scenario: choose one under the scenario group.")
+            return None
+        return self.controller.start(case, mode)
+
+    def _state_changed(self, state: RunState) -> None:
+        self.controls.set_state(state)
+        self._update_status()
+
+    def _run_done(self, result: Result) -> None:
+        self.summary.set_runtime(self.controller.elapsed_s)
+        self.time_cursor.set_result(result)
+        self.blueprint.set_result(result)
+        run = self.controller.run_id
+        if not isinstance(result, TransientResult):
+            complete = True
+            text = f"Steady state done in {self.controller.elapsed_s:.2f} s (run {run})"
+        elif result.completed:
+            complete = True
+            text = f"Transient done in {self.controller.elapsed_s:.2f} s (run {run})"
+        else:
+            complete = False
+            text = f"Cancelled at t = {float(result.times_s[-1]):.4g} s: partial result shown"
+        self.controls.set_outcome(text, complete=complete)
+        self.results.setCurrentWidget(self.summary)
+        self._update_status()
+
+    def _run_failed(self, message: str) -> None:
+        self.controls.set_outcome("Run failed", complete=False)
+        self.show_error(message)
+
+    def reset(self) -> None:
+        """Back to the loaded case, no result, controls idle."""
+        if self.controller.running:
+            return
+        if self.loaded_case is not None:
+            self.panel.set_case(self.loaded_case)
+        self.time_cursor.set_result(None)
+        self.blueprint.set_result(None)
+        self.summary.set_runtime(None)
+        self.controller.reset()
+
+    def _update_status(self) -> None:
+        case = self.panel.case
+        state = self.controller.state.name.lower()
+        name = case.metadata.name if case is not None else "invalid case"
+        run = f" · run {self.controller.run_id}" if self.controller.run_id else ""
+        self.status_label.setText(f"{name} · {state}{run}")
+
+    # -- view ---------------------------------------------------------------------------------
+    def set_unit(self, unit: TemperatureUnit) -> None:
+        """Display temperatures in ``unit`` (data stay in kelvin)."""
+        self.unit = unit
+        self.summary.unit = unit
+        self.plots.unit = unit
+        self.summary.refresh()
+        self.plots.refresh()
+
+    def show_about(self) -> AboutDialog:
+        """Open the About dialog (non-blocking)."""
+        dialog = AboutDialog(self.controller.run_id, self)
+        dialog.open()
+        return dialog
+
+    def show_error(self, message: str) -> None:
+        """Friendly, non-blocking error dialog (the log keeps the traceback)."""
+        self.last_error = message
+        box = QMessageBox(QMessageBox.Icon.Warning, "RADTHERM", message, parent=self)
+        box.setInformativeText(LOG_HINT)
+        box.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        box.open()
+
+    def _guard(self, action: Callable[[], _T], what: str) -> _T | None:
+        """Run ``action``; show a dialog (and log) on failure."""
+        try:
+            return action()
+        except RadthermError as exc:
+            _LOG.warning("%s failed: %s", what, exc, exc_info=True)
+            self.show_error(str(exc))
+        except Exception as exc:  # unexpected: generic dialog, traceback to the log
+            _LOG.exception("%s failed", what)
+            self.show_error(f"Could not {what}: {type(exc).__name__}: {exc}")
+        return None
+
+    # -- exports ------------------------------------------------------------------------------
+    def _ask_dir(self, export: Callable[[Path], object]) -> None:
+        name = QFileDialog.getExistingDirectory(self, "Choose an output folder")
+        if name:
+            export(Path(name))
+
+    def _ask_file(self, title: str, pattern: str) -> Path | None:
+        name, _ = QFileDialog.getSaveFileName(self, title, "", pattern)
+        return Path(name) if name else None
+
+    def _export_json_dialog(self) -> None:
+        path = self._ask_file("Export JSON", "JSON (*.json)")
+        if path is not None:
+            self.export_json(path)
+
+    def _export_excel_dialog(self) -> None:
+        path = self._ask_file("Export Excel", "Excel workbook (*.xlsx)")
+        if path is not None:
+            self.export_excel(path)
+
+    def _export_png_dialog(self, scale: int) -> None:
+        path = self._ask_file(f"Export PNG ({scale}×)", "PNG image (*.png)")
+        if path is not None:
+            self.export_png(path, scale)
+
+    def _export_mp4_dialog(self) -> None:
+        path = self._ask_file("Record the Flow view", "MP4 video (*.mp4)")
+        if path is not None:
+            self.export_mp4(path)
+
+    def _done(self, paths: list[Path] | Path | None) -> None:
+        if paths is None:
+            return
+        items = paths if isinstance(paths, list) else [paths]
+        self.statusBar().showMessage(f"Exported {len(items)} file(s)", 5000)
+
+    def export_csv(self, out_dir: Path) -> list[Path] | None:
+        """CSV tables of the current result."""
+        result = self.time_cursor.result
+        if result is None:
+            return None
+        paths = self._guard(lambda: self.exports.csv(result, out_dir), "export CSV")
+        self._done(paths)
+        return paths
+
+    def export_json(self, path: Path) -> Path | None:
+        """JSON summary of the current result."""
+        result = self.time_cursor.result
+        if result is None:
+            return None
+        out = self._guard(lambda: self.exports.json(result, path), "export JSON")
+        self._done(out)
+        return out
+
+    def export_excel(self, path: Path) -> Path | None:
+        """Excel workbook of the current result."""
+        result = self.time_cursor.result
+        if result is None:
+            return None
+        out = self._guard(lambda: self.exports.excel(result, path), "export Excel")
+        self._done(out)
+        return out
+
+    def export_folder(self, out_root: Path) -> list[Path] | None:
+        """Full results folder ``<name>_<run id>/``."""
+        result = self.time_cursor.result
+        if result is None:
+            return None
+        paths = self._guard(
+            lambda: self.exports.results_folder(result, out_root), "export results folder"
+        )
+        self._done(paths)
+        return paths
+
+    def export_blueprints(self, out_dir: Path) -> list[Path] | None:
+        """Blueprint PDF of the panel's case, with the tab's theme and overlay."""
+        case = self.panel.case
+        if case is None:
+            return None
+        bp = self.blueprint
+        overlay = bp.overlay_result if bp.overlay.isChecked() else None
+        theme = THEMES[str(bp.theme_box.currentData())]
+        paths = self._guard(
+            lambda: self.exports.blueprints(
+                case, out_dir, result=overlay, theme=theme, overlay=overlay is not None
+            ),
+            "export blueprints",
+        )
+        self._done(paths)
+        return paths
+
+    def export_png(self, path: Path, scale: int = 1) -> Path | None:
+        """PNG of the current tab's figure or 3D view (None if the tab has none)."""
+        current = self.results.currentWidget()
+        figure = None
+        scene = None
+        if current is self.plots:
+            figure = self.plots.view.figure
+        elif current is self.blueprint:
+            figure = self.blueprint.figure
+        elif current is self.summary:
+            figure = self.summary.canvas.figure if self.summary.canvas is not None else None
+        elif current is self.viewer:
+            scene = self.viewer.scene
+        elif current is self.flow:
+            scene = self.flow.scene
+        if figure is not None:
+            fig = figure
+            out = self._guard(lambda: self.exports.figure_png(fig, path, scale=scale), "save PNG")
+        elif scene is not None:
+            sc = scene
+            out = self._guard(lambda: (save_scene_png(sc, path, scale=scale), path)[1], "save PNG")
+        else:
+            self.show_error("This tab has no figure or 3D view to save.")
+            return None
+        self._done(out)
+        return out
+
+    def export_mp4(self, path: Path) -> RecordingJob | None:
+        """Record the Flow view to MP4 (timer-driven chunks, progress dialog with Cancel)."""
+        if self.time_cursor.result is None or self.recording is not None:
+            return None
+        if self.flow.stale:
+            self.flow.rebuild()
+        job = self.flow.start_recording(path)
+        if job is None:
+            return None
+        self.recording = job
+        dialog = QProgressDialog("Recording the Flow view…", "Cancel", 0, job.total, self)
+        dialog.setWindowModality(Qt.WindowModality.WindowModal)
+        dialog.setMinimumDuration(0)
+        job.progress.connect(lambda done, _total: dialog.setValue(done))
+        dialog.canceled.connect(job.cancel)
+
+        def finish(message: str | None) -> None:
+            self.recording = None
+            dialog.reset()
+            if message is not None:
+                self.show_error(message)
+
+        def finished(path: str) -> None:
+            finish(None)
+            self._done(Path(path))
+
+        job.finished.connect(finished)
+        job.failed.connect(lambda msg: finish(msg))
+        job.cancelled.connect(lambda: finish(None))
+        return job
+
+    # -- shutdown -----------------------------------------------------------------------------
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """Cancel an active run or recording, then release the 3D hosts."""
+        if self.recording is not None:
+            self.recording.cancel()
+        if self.controller.running:
+            self.controller.resume()
+            self.controller.cancel()
+            self.controller.wait()
+        self.summary.timer.stop()
+        self.flow.timer.stop()
+        self.viewer.host.close()
+        self.flow.host.close()
+        super().closeEvent(event)
