@@ -155,6 +155,13 @@ class TransientResult:
         T_fuel_K: (N_t, N_z, N_f). T_clad_K: (N_t, N_z, N_c).
         T_bulk_K, T_wall_K: (N_t, N_z).
         mass_flow_kg_s, power_W, energy_balance_rel_error: (N_t,).
+        inlet_temperature_K, convected_power_W, stored_power_W: (N_t,) (Phase 06).
+        heat_transfer_coefficient_W_m2K: (N_t, N_z) (Phase 06).
+        completed: False if the run was cancelled before its end time (Phase 06).
+        n_steps: Time steps actually taken. n_factorizations: LU factorizations performed.
+
+    Row 0 is the initial condition; its energy-balance error and stored power are 0 by
+    convention (no step taken yet).
     """
 
     case: RadthermCase
@@ -168,6 +175,13 @@ class TransientResult:
     power_W: FloatArray
     energy_balance_rel_error: FloatArray
     summary: ResultSummary
+    inlet_temperature_K: FloatArray
+    heat_transfer_coefficient_W_m2K: FloatArray
+    convected_power_W: FloatArray
+    stored_power_W: FloatArray
+    completed: bool = True
+    n_steps: int = 0
+    n_factorizations: int = 0
 
     def __post_init__(self) -> None:
         m = self.mesh
@@ -184,9 +198,18 @@ class TransientResult:
             "mass_flow_kg_s": (nt,),
             "power_W": (nt,),
             "energy_balance_rel_error": (nt,),
+            "inlet_temperature_K": (nt,),
+            "heat_transfer_coefficient_W_m2K": (nt, m.n_axial),
+            "convected_power_W": (nt,),
+            "stored_power_W": (nt,),
         }
         for name, shape in shapes.items():
             set_frozen_attr(self, name, freeze_array(name, getattr(self, name), shape))
+
+    @property
+    def max_energy_balance_rel_error(self) -> float:
+        """Largest per-step energy-balance error over the run (as in the summary)."""
+        return self.summary.energy_balance_rel_error
 
     @property
     def n_times(self) -> int:

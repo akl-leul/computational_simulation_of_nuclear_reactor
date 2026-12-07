@@ -185,6 +185,10 @@ def _transient(mesh: Mesh, times: np.ndarray) -> TransientResult:
         power_W=np.full(nt, 65148.0),
         energy_balance_rel_error=np.zeros(nt),
         summary=_summary(),
+        inlet_temperature_K=np.full(nt, 565.15),
+        heat_transfer_coefficient_W_m2K=np.full((nt, NZ), 3.0e4),
+        convected_power_W=np.full(nt, 65148.0),
+        stored_power_W=np.zeros(nt),
     )
 
 
@@ -194,6 +198,8 @@ def test_transient_result() -> None:
     snap = res.state_at(1)
     assert snap.time_s == pytest.approx(0.1)
     assert snap.T_fuel_K.shape == (NZ, NF)
+    assert res.completed
+    assert res.max_energy_balance_rel_error == 0.0
 
 
 def test_transient_times_increasing() -> None:

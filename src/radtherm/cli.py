@@ -1,7 +1,7 @@
 """Headless command-line interface: ``radtherm`` / ``python -m radtherm``.
 
-``radtherm run --config case.toml --mode steady --out results/`` (or ``--preset NAME``) solves a
-case and writes CSV/JSON results. Transient mode arrives in Phase 06.
+``radtherm run --config case.toml --mode steady|transient --out results/`` (or ``--preset NAME``)
+solves a case and writes CSV/JSON results.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import sys
 from collections.abc import Sequence
 from pathlib import Path
 
-from radtherm.domain.results import SteadyResult
+from radtherm.domain.results import SteadyResult, TransientResult
 from radtherm.utils.exceptions import RadthermError
 from radtherm.utils.units import kelvin_to_celsius
 from radtherm.version import __version__
@@ -45,13 +45,29 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--mode", choices=["steady", "transient"], default="steady")
     run.add_argument("--out", type=Path, default=Path("results"), help="Output directory.")
     run.add_argument("--log-level", default=None, help="Console log level (e.g. DEBUG).")
+    run.add_argument(
+        "--snapshots",
+        action="store_true",
+        help="Transient only: also write the axial snapshots (transient_axial.csv).",
+    )
     return parser
 
 
-def _print_summary(result: SteadyResult) -> None:
+def _print_summary(result: SteadyResult | TransientResult) -> None:
     s = result.summary
+    if isinstance(result, SteadyResult):
+        head = (
+            f"Run {s.run_id}: steady state converged in {result.convergence.iterations} iterations"
+        )
+    else:
+        state = "completed" if result.completed else "CANCELLED"
+        head = (
+            f"Run {s.run_id}: transient {result.case.scenario.kind} {state} at "
+            f"t = {result.times_s[-1]:.4g} s ({result.n_steps} steps; values at the final time, "
+            "maxima over the run)"
+        )
     lines = [
-        f"Run {s.run_id}: steady state converged in {result.convergence.iterations} iterations",
+        head,
         f"  Power                 {s.power_W / 1e3:10.3f} kW",
         f"  Mass flow             {s.mass_flow_kg_s:10.4f} kg/s",
         f"  T_in / T_out          {kelvin_to_celsius(s.inlet_temperature_K):10.2f} / "
@@ -71,15 +87,17 @@ def _run(args: argparse.Namespace) -> int:
     from radtherm.services.simulation_service import SimulationService
     from radtherm.utils.logging_setup import configure_logging
 
-    if args.mode == "transient":
-        print("radtherm run --mode transient: not implemented until Phase 06.", file=sys.stderr)
-        return EXIT_NOT_IMPLEMENTED
     run_id = configure_logging(level=args.log_level)
     service = SimulationService()
     try:
         case = service.load(config=args.config, preset=args.preset)
-        result = service.run_steady(case, run_id=run_id)
-        files = service.export_steady(result, args.out)
+        result: SteadyResult | TransientResult
+        if args.mode == "transient":
+            result = service.run_transient(case, run_id=run_id)
+            files = service.export_transient(result, args.out, snapshots=args.snapshots)
+        else:
+            result = service.run_steady(case, run_id=run_id)
+            files = service.export_steady(result, args.out)
     except RadthermError as exc:
         _LOG.error("run failed", exc_info=True)
         print(f"radtherm: error: {exc}", file=sys.stderr)
