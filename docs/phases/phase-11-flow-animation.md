@@ -1,6 +1,6 @@
 # Phase 11 — Flow Animation & "Ride the Flow"
 
-**Status:** EXECUTE (plan approved 2026-12-07 with default answers to Q1–Q10)
+**Status:** READY FOR REVIEW (plan approved 2026-12-07 with default answers to Q1–Q10; report in docs/PROGRESS.md)
 **Branch (on GO):** `phase/11-flow-animation`
 **Owner (review):** Siyam S. Buzuneh (particles, cameras, HUD, recording) · Imran N. Abajebal
 (velocity profiles, u(z), Re, pressure on the HUD) · Mulisa T. Chali (transit-time and HUD
