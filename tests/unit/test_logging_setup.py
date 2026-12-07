@@ -1,8 +1,13 @@
 import logging
+import logging.handlers
 import re
+import sys
 from pathlib import Path
 
+import pytest
+
 from radtherm.utils import logging_setup
+from radtherm.utils.exceptions import ConfigError
 from radtherm.utils.paths import configs_dir
 
 RUN_ID = re.compile(r"^\d{8}-\d{6}-[0-9a-f]{6}$")
@@ -94,3 +99,30 @@ def test_log_file_path_default_without_handler() -> None:
         for handler in saved:
             logger.addHandler(handler)
     assert path.name == logging_setup.LOG_FILE_NAME
+
+
+def test_without_console_when_stderr_is_none(
+    tmp_log_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(sys, "stderr", None)
+    logging_setup.configure_logging(configs_dir() / "logging.toml", log_dir=tmp_log_dir)
+    handlers = logging.getLogger("radtherm").handlers
+    assert handlers
+    assert all(isinstance(h, logging.handlers.RotatingFileHandler) for h in handlers)
+    logging.getLogger("radtherm.test").warning("no console here")
+    _flush()
+    assert "no console here" in _log_file(tmp_log_dir).read_text(encoding="utf-8")
+
+
+def test_missing_configs_folder_uses_default(
+    tmp_log_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def missing() -> Path:
+        raise ConfigError("not found")
+
+    monkeypatch.setattr(logging_setup.paths, "configs_dir", missing)
+    monkeypatch.setattr(logging_setup.paths, "project_root", lambda: tmp_log_dir / "nowhere")
+    run_id = logging_setup.configure_logging(log_dir=tmp_log_dir)
+    assert RUN_ID.match(run_id)
+    _flush()
+    assert "using built-in default" in _log_file(tmp_log_dir).read_text(encoding="utf-8")

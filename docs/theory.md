@@ -1,8 +1,15 @@
 # RADTHERM Theory Manual
 
-> Educational tool. The models below are **numerically verified** against analytical solutions;
-> they are not experimentally validated. Sections are added phase by phase and finalized in
-> Phase 14.
+RADTHERM 1.0.0 · Group 3, Department of Nuclear Engineering, Shaggar Institute of Technology
+
+> ⚠️ **Educational use only:** not for licensing, safety qualification or operational
+> decisions. The models below are **numerically verified** against analytical solutions (see the
+> [verification report](verification_report.md)); they are **not** experimentally validated.
+
+Equation numbers (eq. 1–12) are those of the project specification; each physics function in
+`src/radtherm/physics/` cites the equation it implements, with its units and validity range. The
+[user manual](user_manual.md) explains how to use the program; the
+[architecture document](architecture.md) how it is built.
 
 ## 1. Scope and coordinate system
 
@@ -10,7 +17,7 @@ A single vertical PWR fuel channel: UO₂ pellet (radius R_f), gap, Zircaloy cla
 (r_ci … r_co), and a single-phase 1D coolant subchannel flowing upward. z is measured upward from
 the bottom of the heated length, 0 ≤ z ≤ L. SI units throughout; temperatures in K.
 
-## 2. Heat generation (equations 1–2) — Phase 02
+## 2. Heat generation (equations 1–2)
 
 ### 2.1 Model
 
@@ -70,7 +77,7 @@ With backward Euler (Phase 06), the step from tⁿ to tⁿ⁺¹ uses G(tⁿ⁺¹
   RADTHERM's scope, so a ramp to G = 0 is an idealized case.
 - No heat is deposited directly in the cladding or coolant (gamma heating neglected).
 
-## 3. Steady radial conduction: fuel, gap, cladding (equations 3–5) — Phase 03
+## 3. Steady radial conduction: fuel, gap, cladding (equations 3–5)
 
 ### 3.1 Model
 
@@ -116,7 +123,7 @@ Analytical solution (uniform q''', constant k; used for V1/V2), with q' = π R_f
 - Constant k_f, k_c and h_gap (no temperature, burnup or gap-closure dependence).
 - The gap has no heat capacity. Its heat flux is referred to R_f.
 
-## 4. Coolant hydraulics and heat-transfer correlations (equations 6, 8–11) — Phase 04
+## 4. Coolant hydraulics and heat-transfer correlations (equations 6, 8–11)
 
 ### 4.1 Properties
 
@@ -175,9 +182,9 @@ All terms are positive for a pressure decrease in upward flow:
 
 Reference case (constant properties): u = 4.702 m/s, Re = 4.47 × 10⁵, Nu = 725.0,
 h = 34 472 W/(m²·K), f = 0.01491, and ΔP = 37.19 (friction) + 12.04 (local) + 26.06 (elevation)
-= 75.29 kPa. See `artifacts/phase-04/hydraulics_reference.md`.
+= 75.29 kPa (regenerate with `scripts/phase04_hydraulics_reference.py`).
 
-## 5. Coolant energy and the coupled steady state (equation 7) — Phase 05
+## 5. Coolant energy and the coupled steady state (equation 7)
 
 ### 5.1 Coolant energy (steady eq. 7)
 
@@ -231,7 +238,7 @@ appears for the reference case.
 - Single-phase liquid only. A wall temperature above T_sat is reported, not modelled.
 - Properties are evaluated at the system (inlet-plenum) pressure.
 
-## 6. Transient solver (equations 3, 5, 7, 12) — Phase 06
+## 6. Transient solver (equations 3, 5, 7, 12)
 
 ### 6.1 Discretization (backward Euler)
 
@@ -284,7 +291,7 @@ The Phase 05 assumptions also apply. In addition:
 - the coolant is incompressible, so there is no momentum transient (ṁ(t) is imposed);
 - the steady pressure-drop correlations are applied at each step.
 
-## 7. Numerical verification method — Phase 07
+## 7. Numerical verification method
 
 This is **numerical verification**: it checks that the discrete equations are solved correctly,
 by comparing them with analytical solutions, conservation laws and limiting cases of the *same*
@@ -343,3 +350,39 @@ With constant properties, three responses are exact and are tested:
 
 A point the model cannot represent is recorded as invalid or out of range, not silently dropped.
 This covers an estimated outlet at or above T_sat, or a solver range error.
+
+## 8. Validity range and assumptions (summary)
+
+| Item | Range / assumption | What RADTHERM does outside it |
+|---|---|---|
+| Coolant phase | single-phase liquid: T_in and the estimated outlet below T_sat(P) | the case is rejected (validation) |
+| Wall temperature | below T_sat(P) | result warning: subcooled boiling possible, not modelled |
+| Mass flow | ṁ > 0 (minimum 0.01 kg/s) | rejected; ṁ = 0 is outside the model |
+| System pressure | 0.1 MPa ≤ P < 22.064 MPa (critical pressure, IAPWS-IF97) | rejected |
+| Heat transfer | Dittus–Boelter: Re > 10⁴, 0.7 ≤ Pr ≤ 160, L/D_h ≥ 10 | blends below Re = 10⁴; a warning for each violated range |
+| Friction | Colebrook: ε/D_h < 0.05, Re ≤ 10⁸ | ε/D_h rejected; warning above Re = 10⁸ |
+| Solid properties, gap conductance | constant (per material) | — (no temperature dependence, no gap closure) |
+| Geometry | one rod and its square-lattice subchannel; no cross-flow | assembly context in the 3D view is visual only |
+| Power | prescribed shape × prescribed G(t) | no neutronics, kinetics or feedback |
+| Not modelled | boiling, CHF / DNB, two-phase flow, burnup, fuel-rod mechanics, accidents, full core, CFD | outside the scope |
+
+## 9. References
+
+1. N. E. Todreas and M. S. Kazimi, *Nuclear Systems, Volume I: Thermal Hydraulic Fundamentals*,
+   CRC Press. Source of the kind of PWR values used in the presets and of the subchannel and
+   fuel-rod relations.
+2. IAPWS, *Revised Release on the IAPWS Industrial Formulation 1997 for the Thermodynamic
+   Properties of Water and Steam* (IAPWS-IF97), 2007: saturation-temperature equation.
+3. F. W. Dittus and L. M. K. Boelter, *Heat transfer in automobile radiators of the tubular
+   type*, University of California Publications in Engineering 2, 1930.
+4. C. F. Colebrook, *Turbulent flow in pipes, with particular reference to the transition region
+   between the smooth and rough pipe laws*, Journal of the Institution of Civil Engineers 11,
+   1939.
+5. S. E. Haaland, *Simple and explicit formulas for the friction factor in turbulent pipe
+   flow*, Journal of Fluids Engineering 105, 1983.
+6. F. P. Incropera, D. P. DeWitt, T. L. Bergman and A. S. Lavine, *Fundamentals of Heat and Mass
+   Transfer*, Wiley: laminar fully developed Nu = 4.36, conduction with heat generation.
+7. S. V. Patankar, *Numerical Heat Transfer and Fluid Flow*, Hemisphere, 1980: finite-volume
+   discretization.
+8. P. J. Roache, *Verification and Validation in Computational Science and Engineering*,
+   Hermosa, 1998: observed order of accuracy and mesh-refinement studies.

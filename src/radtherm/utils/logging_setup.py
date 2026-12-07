@@ -13,6 +13,7 @@ import logging
 import logging.config
 import logging.handlers
 import secrets
+import sys
 import threading
 import tomllib
 from collections.abc import Iterator
@@ -22,6 +23,7 @@ from pathlib import Path
 from typing import Any
 
 from radtherm.utils import paths
+from radtherm.utils.exceptions import ConfigError
 
 __all__ = [
     "LOGGER_NAME",
@@ -132,6 +134,25 @@ def _substitute_log_dir(node: Any, log_dir: Path) -> Any:
     return node
 
 
+def _without_console(config: dict[str, Any]) -> dict[str, Any]:
+    """Drop stream handlers writing to the console (a windowed frozen exe has no console)."""
+    handlers: dict[str, Any] = config.get("handlers", {})
+    console = {
+        name
+        for name, spec in handlers.items()
+        if str(spec.get("stream", "")).startswith(("ext://sys.stderr", "ext://sys.stdout"))
+    }
+    for name in console:
+        del handlers[name]
+    loggers = list(config.get("loggers", {}).values())
+    if "root" in config:
+        loggers.append(config["root"])
+    for spec in loggers:
+        if "handlers" in spec:
+            spec["handlers"] = [h for h in spec["handlers"] if h not in console]
+    return config
+
+
 def _load_config(config_path: Path) -> tuple[dict[str, Any], str | None]:
     """Load the TOML config; on failure return the default and the reason."""
     try:
@@ -159,12 +180,20 @@ def configure_logging(
     """
     global _current_run_id  # process-wide logging state by design
 
-    path = config_path if config_path is not None else paths.configs_dir() / "logging.toml"
+    if config_path is not None:
+        path = config_path
+    else:
+        try:
+            path = paths.configs_dir() / "logging.toml"
+        except ConfigError:
+            path = paths.project_root() / "configs" / "logging.toml"  # missing → default config
     directory = log_dir if log_dir is not None else paths.user_log_dir()
     directory.mkdir(parents=True, exist_ok=True)
 
     raw_config, failure = _load_config(path)
     config: dict[str, Any] = _substitute_log_dir(raw_config, directory)
+    if sys.stderr is None or sys.stdout is None:
+        config = _without_console(config)
     if level is not None and "console" in config.get("handlers", {}):
         config["handlers"]["console"]["level"] = level.upper()
 

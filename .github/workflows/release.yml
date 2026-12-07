@@ -1,12 +1,90 @@
-# Placeholder: the Windows installer build (PyInstaller + Inno Setup) is implemented in Phase 14.
+# Release: on a tag v*, test, build the Windows one-folder app and installer, check the frozen
+# build, and publish a GitHub Release with RADTHERM-Setup-<version>.exe attached.
 name: Release
 
 on:
   push:
     tags: ["v*"]
 
+permissions:
+  contents: write
+
 jobs:
-  placeholder:
-    runs-on: ubuntu-latest
+  windows-installer:
+    runs-on: windows-latest
+    timeout-minutes: 90
+    env:
+      QT_QPA_PLATFORM: offscreen
+      PYTHONIOENCODING: utf-8
     steps:
-      - run: echo "Release pipeline is implemented in Phase 14."
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev]"
+
+      - name: Tag matches the package version
+        shell: bash
+        run: |
+          version=$(python -c "import radtherm; print(radtherm.__version__)")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "tag ${GITHUB_REF_NAME} does not match version ${version}" >&2
+            exit 1
+          fi
+          echo "VERSION=${version}" >> "$GITHUB_ENV"
+
+      - name: Lint and types
+        run: |
+          ruff check .
+          ruff format --check .
+          mypy src
+
+      - name: Tests
+        run: |
+          pytest -q --cov=radtherm --cov-report=term-missing
+          coverage report --include="src/radtherm/physics/*,src/radtherm/solver/*" --fail-under=90
+
+      - name: Inno Setup
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue) -and
+              -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+
+      - name: Build and check (PyInstaller, frozen self-test, installer)
+        run: python scripts/build_release.py --ci --warm 2 --out build-report
+
+      - name: Release notes from CHANGELOG
+        shell: bash
+        run: |
+          awk -v head="## [${VERSION}]" '
+            index($0, head) == 1 { found = 1; next }
+            found && index($0, "## [") == 1 { exit }
+            found { print }
+          ' CHANGELOG.md > release-notes.md
+          test -s release-notes.md
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: radtherm-${{ env.VERSION }}-windows
+          path: |
+            dist/installer/RADTHERM-Setup-${{ env.VERSION }}.exe
+            build-report/
+
+      - name: GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" \
+            "dist/installer/RADTHERM-Setup-${VERSION}.exe" \
+            --title "RADTHERM ${VERSION}" \
+            --notes-file release-notes.md

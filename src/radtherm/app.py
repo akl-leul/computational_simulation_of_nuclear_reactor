@@ -80,8 +80,15 @@ def install_excepthook(window: MainWindow) -> ExceptHook:
     return previous
 
 
-def main() -> int:
-    """Launch the desktop GUI; returns the Qt exit code."""
+def main(argv: list[str] | None = None) -> int:
+    """Launch the desktop GUI; returns the Qt exit code.
+
+    ``--self-test[=PATH]`` runs the non-interactive self-test instead (see
+    :mod:`radtherm.interface.self_test`) and returns 0 if every step passed.
+    """
+    args = list(sys.argv[1:] if argv is None else argv)
+    if any(a == "--self-test" or a.startswith("--self-test=") for a in args):
+        return _self_test(args)
     configure_logging()
     app = create_app()
     window = create_window()
@@ -89,3 +96,15 @@ def main() -> int:
     window.show()
     _LOG.info("RADTHERM GUI started")
     return int(app.exec())
+
+
+def _self_test(args: list[str]) -> int:
+    from radtherm.interface.self_test import isolate_settings, report_path_from, run_self_test
+
+    isolate_settings()
+    configure_logging()
+    report = report_path_from(args)
+    assert report is not None  # main() only calls this with the option present
+    app = create_app([sys.argv[0], *args])
+    _LOG.info("RADTHERM self-test started")
+    return run_self_test(app, lambda: create_window("pwr_reference"), report)

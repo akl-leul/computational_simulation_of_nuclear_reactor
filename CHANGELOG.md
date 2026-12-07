@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-07
+
+First release: an educational desktop application for the thermal-hydraulics of one simplified
+PWR fuel channel. Numerically verified (V1–V10); not experimentally validated; not for
+licensing, safety qualification or operational decisions.
+
 ### Added
 - Phase 00: repository scaffold (`src/` layout), packaging metadata, ruff / mypy / pytest
   configuration, pre-commit hooks, CI workflow, logging setup with run IDs, exception hierarchy,
@@ -61,3 +67,22 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   QSettings), light / dark theme, keyboard shortcuts with an F1 list and a Simulation menu,
   Hypothesis stress harness (30-minute run: 0 unhandled exceptions), profiling script and
   `docs/performance.md`, unclipped schematic labels.
+- Phase 14: Windows release. PyInstaller one-folder build (`RADTHERM.exe` GUI and
+  `radtherm-cli.exe` CLI), Inno Setup installer `RADTHERM-Setup-1.0.0.exe` (Start-menu group,
+  icon, uninstaller, per-user or all-users install), `RADTHERM.exe --self-test` end-to-end check
+  of a frozen or installed build, `scripts/build_release.py` and `scripts/check_frozen_build.py`,
+  release workflow publishing the installer on `v*` tags; `configs/` shipped in the wheel and the
+  bundle; final README, user manual, theory manual, architecture document and regenerated
+  verification report.
+
+### Known limitations
+- Single-phase coolant only: no boiling, CHF / DNB, two-phase flow, neutronics, kinetics, burnup,
+  fuel-rod mechanics or accident analysis; one channel only. The flow animation is a
+  visualization of the 1D model, not CFD.
+- Exporting the full results folder of a long transient takes about 15–20 s on the GUI thread
+  (mostly the Excel workbook); the window does not respond meanwhile.
+- The Windows executables and installer are not code-signed (SmartScreen may warn).
+- Without an OpenGL 3.2 driver (virtual machines, remote desktops) the 3D and Flow tabs use a
+  static, non-interactive rendering.
+- Preset values are of the kind tabulated in Todreas & Kazimi; exact table / page sources are
+  still to be added (open action from Phase 01).

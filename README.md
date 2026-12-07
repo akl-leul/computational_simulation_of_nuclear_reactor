@@ -1,49 +1,101 @@
 # RADTHERM
 
 **Development of a Computational Simulation and 2D/3D Visualization Platform for Nuclear Reactor
-Thermal-Hydraulic Analysis.**
+Thermal-Hydraulic Analysis** · version **1.0.0**
 
-RADTHERM is a Python desktop application that simulates and visualizes the thermal-hydraulic
-behaviour of a single, simplified Pressurized Water Reactor (PWR) fuel channel: UO₂ fuel, gap,
-Zircaloy cladding and a single-phase 1D coolant subchannel.
+RADTHERM is a desktop application that simulates and visualizes the thermal-hydraulics of one
+simplified Pressurized Water Reactor (PWR) fuel channel: UO₂ fuel, gap, Zircaloy cladding and a
+single-phase 1D coolant subchannel, in steady state and in transients.
 
 > ⚠️ **EDUCATIONAL USE ONLY.** RADTHERM is a teaching tool. It is **not** for licensing, safety
 > qualification or operational decisions. Its results are *numerically verified* against
-> analytical solutions; they are **not** experimentally validated.
+> analytical solutions ([verification report](docs/verification_report.md)); they are **not**
+> experimentally validated. The flow animation is a visualization of the 1D model, **not CFD**.
 
-Group project — Department of Nuclear Engineering, Shaggar Institute of Technology (Group 3).
+Group 3 — Department of Nuclear Engineering, Shaggar Institute of Technology.
 
-## Status
+![RADTHERM after a steady run of the reference case](docs/figures/gui/summary.png)
 
-Pre-alpha. Development proceeds in gated phases; see [docs/PROGRESS.md](docs/PROGRESS.md).
+## Features
 
-## Development setup
+- **Physics:** heat generation with sine / uniform / chopped-cosine axial shapes; radial
+  conduction in fuel, gap and cladding (finite volumes); coolant energy, Dittus–Boelter and
+  laminar heat transfer, Colebrook friction, friction / local / elevation pressure drop.
+- **Solvers:** coupled steady state (Picard) and backward-Euler transients: power step, power
+  ramp, mass-flow step, inlet-temperature step.
+- **Numerical verification:** checks V1–V10 against analytical solutions and conservation laws,
+  mesh-refinement studies, generated [report](docs/verification_report.md).
+- **GUI:** live-validated parameters and presets; Summary dashboard; 2D engineering plots;
+  blueprint drawings generated from the inputs; an interactive 3D rod coloured by temperature;
+  a flow animation with *Ride the Flow*; data tables; light and dark themes; keyboard
+  shortcuts; run log viewer.
+- **Exports:** CSV, JSON, Excel, PNG (1×/2×/4×), blueprint PDF, MP4, full results folder.
+- **Command line** for batch runs.
 
-Requires Python 3.11 or newer (3.13 recommended locally).
+| 2D plots | 3D view | Ride the Flow |
+|---|---|---|
+| ![2D plots](docs/figures/gui/plots.png) | ![3D view](docs/figures/gui/view_3d.png) | ![Ride the Flow](docs/figures/gui/ride_the_flow.png) |
 
-**Windows (PowerShell)**
+## Install
+
+### Windows (installer)
+
+Download `RADTHERM-Setup-1.0.0.exe` from the project's release page and run it. You can install
+for yourself only (no administrator rights) or for all users. Start **RADTHERM** from the Start
+menu. The installer is not code-signed, so SmartScreen may ask you to confirm (**More info → Run
+anyway**). Details: [user manual §2](docs/user_manual.md#2-installing-and-uninstalling).
+
+### From source (Windows or Linux)
+
+Python 3.11 or newer.
 
 ```powershell
 py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
+pip install .
+```
+
+On Linux: `python3 -m venv .venv && source .venv/bin/activate && pip install .`
+Optional real-water properties: `pip install ".[coolprop]"`.
+
+## Quick start
+
+**GUI:** run `radtherm-gui` (or the Start-menu shortcut). The `pwr_reference` preset is
+loaded; press **Run** (`Ctrl+R`). Switch the mode to *Transient*, choose a scenario under
+*Transient scenario*, and run again to see the time history; drag the time slider to move every
+view. **F1** lists the keyboard shortcuts.
+
+**Command line:**
+
+```powershell
+radtherm run --preset pwr_reference --mode steady --out results
+radtherm run --config my_case.toml --mode transient --out results
+```
+
+(The installed Windows build calls it `radtherm-cli`.)
+
+## Documentation
+
+| Document | Contents |
+|---|---|
+| [User manual](docs/user_manual.md) | installing, every tab and menu, parameters, exports, troubleshooting |
+| [Theory manual](docs/theory.md) | equations, discretization, assumptions, validity range, references |
+| [Verification report](docs/verification_report.md) | numerical verification V1–V10 |
+| [Architecture](docs/architecture.md) | layers, packages, data flow, threading, packaging |
+| [Performance notes](docs/performance.md) | profiling results |
+| [Changelog](CHANGELOG.md) | release notes |
+| [Progress log](docs/PROGRESS.md) | phase-by-phase development record |
+
+## Development
+
+```powershell
+py -3.13 -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -e ".[dev]"
 pre-commit install
 ```
 
-**Linux (bash)**
-
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e ".[dev]"
-pre-commit install
-```
-
-Optional real-water properties: `pip install -e ".[coolprop]"`.
-
-## Quality gates
+Quality gates (run in CI on Windows and Linux, Python 3.11–3.13):
 
 ```bash
 ruff check . && ruff format --check .
@@ -52,13 +104,19 @@ pytest -q --cov=radtherm --cov-report=term-missing
 coverage report --include="src/radtherm/physics/*,src/radtherm/solver/*" --fail-under=90
 ```
 
-## Usage
+GUI tests need `QT_QPA_PLATFORM=offscreen` on a machine without a display. The Windows build
+and installer: `python scripts/build_release.py` (see [packaging/README.md](packaging/README.md)).
+Contribution rules: [CONTRIBUTING.md](CONTRIBUTING.md).
 
-```bash
-python -m radtherm --version
-```
+## Team
 
-The simulation CLI (`radtherm run ...`) arrives in Phase 5 and the GUI (`radtherm-gui`) in Phase 12.
+| Member | Role |
+|---|---|
+| Leul A. Kassahun | Project lead and software integration |
+| Geleta S. Jarso | Thermal modelling |
+| Imran N. Abajebal | Fluid mechanics |
+| Mulisa T. Chali | Numerical methods and verification |
+| Siyam S. Buzuneh | Visualization and documentation |
 
 ## License
 
