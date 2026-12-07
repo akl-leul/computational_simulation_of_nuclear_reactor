@@ -7,8 +7,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 |---|---|
 | M1 Scaffold + Panda3D spike | ✅ checkpoint passed |
 | M2 Plant model core + hot-rod adapter | ✅ checkpoint passed |
-| M3 RCS, SG, turbine, condenser | 🔄 |
-| M4 Control, protection, scenarios, CLI | ⏳ |
+| M3 RCS, SG, turbine, condenser | ✅ checkpoint passed |
+| M4 Control, protection, scenarios, CLI | 🔄 |
 | M5 Assets as code | ⏳ |
 | M6 3D world and live mapping | ⏳ |
 | M7 Navigation and hand-off | ⏳ |
@@ -62,3 +62,36 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 
   **Checks:** 871 passed and 1 skipped (CoolProp is not installed); coverage 96 % overall, core
   99 %, `plant/` 99 %.
+- 2026-12-07 — **M3 done.** New modules in `plant/`: `rcs`, `pressurizer`, `secondary`, `water`.
+  The config gains the [rcs], [pumps], [pressurizer], [steam_generators], [turbine], [feedwater]
+  and [steam_dump] sections; values are marked illustrative or VERIFY. The model has 4 loops and
+  20 primary nodes in one implicit solve. `initial_state(f)` gives a steady state at part load on
+  the T_avg program. New commands: RCP start/stop, load setpoint, heaters, spray, feedwater and
+  turbine trip.
+
+  Numerical verification:
+
+  | Check | Result |
+  |---|---|
+  | PV1 balances at 100/75/50 % | ≤ 2e-13 |
+  | PV6 pump coastdown vs analytic | max 0.06 % |
+  | PV10 coolant mass (over 8 t of surge) | 7e-15 |
+  | PV10 RCS energy | 4e-12 |
+  | PV10 pressurizer heat on the saturation line | 1e-6 |
+
+  **Deviations, all documented in the module docstrings:**
+  - The plug-flow transport delays are well-mixed nodes with τ = M/W.
+  - Each SG uses two primary nodes instead of an explicit LMTD.
+  - The pump head is H ∝ s², with a fixed natural-circulation floor and no reverse flow.
+  - The pressurizer is an equilibrium two-phase model. A polytropic steam space was tried first
+    and was about 5× too stiff.
+  - The condenser uses its energy-balance form.
+  - The hot rod keeps the constant plant pressure.
+  - The PV tests moved to `tests/plant/verification/`, as the plan says; PV4 is marked `slow`.
+
+  **Found while testing:** after a reactor trip the governor keeps pulling steam until the
+  pressurizer empties. The reactor-trip → turbine-trip interlock is M4 protection logic.
+
+  **Cost:** about 260 µs per step on this PC, i.e. about 2.6 ms of CPU per 60 Hz frame at 10×
+  (budget 5 ms). At 60× the runtime cannot keep up (about 0.78 s of CPU per wall second) and
+  slips; profiling is noted for M10.

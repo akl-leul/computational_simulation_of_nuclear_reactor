@@ -141,6 +141,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Plant add-on M2 (point kinetics, decay heat, core thermal, hot-rod adapter,
   runtime) done; PV2/3/4/5/7/8 pass; decay heat uses Way–Wigner instead of ANS-5.1 (Q9
   deviation, see `docs/plant/PROGRESS.md`).
+- 2026-12-07 — Plant add-on M3 (4-loop RCS, pumps, pressurizer, SGs, turbine, condenser,
+  feedwater, steam dump) done; PV1/PV6/PV10 pass; simplifications listed in
+  `docs/plant/PROGRESS.md`.
 
 ## Phase reports
 
