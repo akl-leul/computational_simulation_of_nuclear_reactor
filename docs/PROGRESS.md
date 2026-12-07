@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 08 — 2D Engineering Visualization
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -17,7 +17,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 05 | Coolant Energy & Coupled Steady-State Solver | ✅ | [phase-05-steady-solver.md](phases/phase-05-steady-solver.md) |
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
-| 08 | 2D Engineering Visualization | 🔄 PLAN | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
+| 08 | 2D Engineering Visualization | 🔄 EXECUTE | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ⏳ | — |
 | 10 | Realistic 3D Scene | ⏳ | — |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
@@ -70,6 +70,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   committed under `docs/figures/verification/`; `validation` guarded as core; sensitivity ±30 %
   (ṁ, q', h_gap) and ±30 K (T_in); existing V-tests kept unchanged; no CLI command this phase.
 - 2026-12-07 — Phase 07 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-07`. Not pushed.
+- 2026-12-07 — Phase 08 plan `GO` with defaults: °C display (K option); Okabe–Ito line palette with
+  fixed roles, `inferno` heat map; per-slice clad max = inner node, fuel max = centreline; nearest
+  slice/snapshot (no interpolation); q' + q'' heat-generation plot; pressure/flow/heat generation
+  steady-only; gallery git-ignored; verification figures moved to the shared style; Phase 06
+  script untouched.
 
 ## Phase reports
 
