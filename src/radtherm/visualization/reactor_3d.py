@@ -513,6 +513,7 @@ class ChannelScene:
         self.exploded = False
         self.assembly = False
         self.blueprint = False
+        self.show_coolant = True
         self.slice_z_m: float | None = None
         self.theme: BlueprintTheme = BLUEPRINT
         self.time_s: float | None = None
@@ -575,6 +576,15 @@ class ChannelScene:
         """Blueprint 3D (wireframe + feature edges on blueprint blue) on or off."""
         self.blueprint = on
         self._rebuild()
+
+    def set_coolant_visible(self, on: bool) -> None:
+        """Show or hide the coolant volume (the flow animation hides it to show the particles).
+
+        The coolant scalar bar stays: particles use the same colormap and range.
+        """
+        self.show_coolant = on
+        if "coolant" in self.plotter.actors:
+            self.plotter.actors["coolant"].SetVisibility(on)
 
     def set_axial_scale(self, axial_scale: float) -> None:
         """Change the display axial scale (rebuilds the geometry)."""
@@ -718,6 +728,8 @@ class ChannelScene:
             self._draw_exploded_labels(offsets)
         self._draw_slice()
         self._draw_texts()
+        if "coolant" in self.plotter.actors:
+            self.plotter.actors["coolant"].SetVisibility(self.show_coolant)
 
     def _offsets(self) -> dict[str, tuple[float, float, float]]:
         if self.exploded:
