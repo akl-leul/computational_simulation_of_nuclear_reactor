@@ -1,4 +1,4 @@
-"""Radial (and, from Phase 05, axial) computational grids.
+"""Radial and axial computational grids.
 
 Owner: Mulisa T. Chali.
 
@@ -15,12 +15,14 @@ from dataclasses import dataclass
 
 import numpy as np
 
+from radtherm.config.case import RadthermCase
 from radtherm.config.geometry import Geometry
 from radtherm.config.numerics import Numerics
 from radtherm.domain._arrays import FloatArray, freeze_array, set_frozen_attr
+from radtherm.domain.mesh import Mesh
 from radtherm.utils.exceptions import PhysicsRangeError
 
-__all__ = ["RadialGrid", "build_radial_grid", "make_radial_grid"]
+__all__ = ["RadialGrid", "axial_faces", "build_mesh", "build_radial_grid", "make_radial_grid"]
 
 _MIN_NODES = 2
 
@@ -128,3 +130,33 @@ def build_radial_grid(geometry: Geometry, numerics: Numerics) -> RadialGrid:
         numerics.n_radial_fuel,
         numerics.n_radial_clad,
     )
+
+
+def axial_faces(length_m: float, n_axial: int) -> FloatArray:
+    """Uniform axial cell faces from 0 to L, shape (n_axial + 1,) (m).
+
+    Raises:
+        PhysicsRangeError: If L ≤ 0 or n_axial < 1.
+    """
+    if not (math.isfinite(length_m) and length_m > 0.0):
+        raise PhysicsRangeError(f"heated length must be > 0 (got {length_m} m)")
+    if n_axial < 1:
+        raise PhysicsRangeError(f"need at least one axial cell (got {n_axial})")
+    return np.linspace(0.0, length_m, n_axial + 1)
+
+
+def build_mesh(case: RadthermCase) -> tuple[Mesh, RadialGrid]:
+    """Full computational mesh of a case: uniform axial cells and the radial grid.
+
+    Returns:
+        ``(mesh, radial_grid)``; the mesh's radial node arrays are those of the grid.
+    """
+    grid = build_radial_grid(case.geometry, case.numerics)
+    faces = axial_faces(case.geometry.heated_length_m, case.numerics.n_axial)
+    mesh = Mesh(
+        r_fuel_m=grid.r_fuel_m,
+        r_clad_m=grid.r_clad_m,
+        z_m=0.5 * (faces[:-1] + faces[1:]),
+        z_faces_m=faces,
+    )
+    return mesh, grid
