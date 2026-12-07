@@ -6,6 +6,7 @@ Owner: Leul A. Kassahun.
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from radtherm.config.case import RadthermCase
 from radtherm.config.loader import load_case, load_preset
@@ -16,7 +17,9 @@ from radtherm.solver.steady import SteadySolver
 from radtherm.solver.transient import CancelCallback, ProgressCallback, TransientSolver
 from radtherm.utils.exceptions import ConfigError
 
-__all__ = ["SimulationService"]
+__all__ = ["Mode", "SimulationService"]
+
+Mode = Literal["steady", "transient"]
 
 
 class SimulationService:
@@ -43,6 +46,30 @@ class SimulationService:
     ) -> SteadyResult:
         """Solve the coupled steady state of ``case``."""
         return SteadySolver(provider).solve(case, run_id=run_id)
+
+    def run(
+        self,
+        case: RadthermCase,
+        mode: Mode,
+        *,
+        run_id: str | None = None,
+        progress: ProgressCallback | None = None,
+        cancel: CancelCallback | None = None,
+    ) -> SteadyResult | TransientResult:
+        """Run ``case`` in ``mode`` (the GUI entry point).
+
+        Raises:
+            ConfigError: For transient mode without a scenario, or an unknown mode.
+        """
+        if mode == "steady":
+            return self.run_steady(case, run_id=run_id)
+        if mode == "transient":
+            if case.scenario.kind == "none":
+                raise ConfigError(
+                    "transient mode needs a scenario: choose one under 'Transient scenario'"
+                )
+            return self.run_transient(case, run_id=run_id, progress=progress, cancel=cancel)
+        raise ConfigError(f"unknown mode {mode!r}: use 'steady' or 'transient'")
 
     def export_steady(self, result: SteadyResult, out_dir: Path | str) -> list[Path]:
         """Write the steady CSV and JSON files; returns the paths written."""
