@@ -666,7 +666,7 @@ Delivered:
 - `io/verification_report.py`: Markdown rendering and writing.
 - `scripts/generate_verification_report.py [--quick]`: exit code 1 if any check fails.
 - `docs/verification_report.md` (generated, full run) and `docs/figures/verification/*.png`
-  (8 files, 572 kB).
+  (8 files, about 562 kB).
 - `docs/theory.md` §7: observed order, Richardson estimate, V6 findings, sensitivity
   coefficient.
 - Tests:
@@ -745,7 +745,7 @@ Deviations from plan:
   V6a–d, V7a/b, V8b, V9a–c and V10a–d.
 - **New field `ProfileOverlay.analytical_at_x`:** the overlay error panels use exact nodal values.
   Interpolating the dense curve showed a false 0.004 K error.
-- **PNG size:** 572 kB in total. The sensitivity figure alone is 145 kB; the plan estimated 50–100
+- **PNG size:** about 562 kB in total. The sensitivity figure alone is 158 kB; the plan estimated 50–100
   kB per figure.
 - **Generator fix:** `main()` restores the `radtherm` log level. Without this, the integration
   test leaked log state into `test_coolprop_fallback`; the fix is a separate commit.
