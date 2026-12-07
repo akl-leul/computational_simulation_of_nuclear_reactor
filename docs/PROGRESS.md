@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 14 — Packaging, Docs & Release v1.0.0
-**Current step:** REPORT (waiting for APPROVED)
+**Current step:** all 14 phases approved; v2.0 Power Plant add-on in EXECUTE on `feature/plant3d` (see `docs/plant/PROGRESS.md`)
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -23,7 +23,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
-| 14 | Packaging, Docs & Release v1.0.0 | 🟡 ready for review | [phase-14-release.md](phases/phase-14-release.md) |
+| 14 | Packaging, Docs & Release v1.0.0 | ✅ approved, tags `phase-14`, `v1.0.0` | [phase-14-release.md](phases/phase-14-release.md) |
 
 ## Decisions log
 
@@ -133,6 +133,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   F_ΔH 1.20 with freeze + alarm at saturation (Q5); `pwr_reference` unchanged (Q6); Python-
   generated assets (Q7); High-GPU fps not measured here (Q8); ANS-5.1-1979 group fit (Q9);
   local tag only, release on your push (Q10); TTS off by default (Q12).
+
+- 2026-12-07 — Phase 14 `APPROVED`; merged `phase/14-release` into local `main` (`--no-ff`),
+  tagged `phase-14` and `v1.0.0` (local only, not pushed, so the release workflow has not run).
 
 ## Phase reports
 
@@ -1481,7 +1484,7 @@ Deviations from plan:
 
 Next phase:       Phase 14 — Packaging, Docs & Release v1.0.0
 
-## Phase 14 — Packaging, Docs & Release v1.0.0 — READY FOR REVIEW
+## Phase 14 — Packaging, Docs & Release v1.0.0 — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - **Frozen and installed builds find their files.** `utils/paths.py` resolves `configs/` from `RADTHERM_CONFIGS_DIR`, then the PyInstaller bundle, then the wheel's package data (`radtherm/_configs`, hatch `force-include`), then the source checkout. If none exists it raises a `ConfigError` that lists every place it tried. Logging drops the console handlers when the windowed exe has no `stderr` / `stdout`.
