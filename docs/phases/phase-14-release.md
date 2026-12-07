@@ -1,6 +1,6 @@
 # Phase 14 — Packaging, Docs & Release v1.0.0
 
-**Status:** PLAN (awaiting `GO`)
+**Status:** EXECUTE (plan approved 2026-12-07 with the proposed defaults Q1–Q9)
 **Branch (on GO):** `phase/14-release`
 **Owner (review):** Leul A. Kassahun (resource paths, PyInstaller spec, self-test, installer,
 release workflow) · Siyam S. Buzuneh (README, user manual, architecture, screenshots) · Mulisa

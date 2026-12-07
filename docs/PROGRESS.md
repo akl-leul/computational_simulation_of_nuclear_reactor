@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 14 — Packaging, Docs & Release v1.0.0
-**Current step:** PLAN (awaiting `GO`)
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -23,7 +23,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
-| 14 | Packaging, Docs & Release v1.0.0 | 🔄 PLAN | [phase-14-release.md](phases/phase-14-release.md) |
+| 14 | Packaging, Docs & Release v1.0.0 | 🔄 EXECUTE | [phase-14-release.md](phases/phase-14-release.md) |
 
 ## Decisions log
 
@@ -119,6 +119,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   schematic pipe moved left) and known issues (17 s results-folder export of a long transient
   on the GUI thread; no speedups made); merged into local `main` (`--no-ff`), tagged
   `phase-13`. Not pushed.
+- 2026-12-07 — Phase 14 plan `GO` with the proposed defaults: you install Inno Setup 6
+  locally (Q1); stripped-environment check here plus the CI runner once pushed (Q2); local tags
+  only, `release.yml` parse-tested (Q3); unsigned exes (Q4); no CoolProp, ffmpeg included (Q5);
+  GUI screenshots in `docs/figures/gui/` (Q6); self-test records the 3D mode (Q7);
+  `5 - Production/Stable` (Q8); long-export issue left for after 1.0.0 (Q9).
 
 ## Phase reports
 
