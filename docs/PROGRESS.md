@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 11 — Flow Animation & "Ride the Flow"
-**Current step:** PLAN
+**Current step:** REPORT — waiting for APPROVED
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -20,7 +20,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
 | 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
-| 11 | Flow Animation & "Ride the Flow" | 📝 PLAN (awaiting GO) | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
+| 11 | Flow Animation & "Ride the Flow" | 🟡 READY FOR REVIEW | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
 | 13 | Hardening & Polish | ⏳ | — |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
@@ -91,6 +91,11 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Phase 10 `APPROVED` with its deviations (no shadow pass at any level; exploded
   layers side by side along x = y; cutaway removes the +x/−y quarter); merged into local `main`
   (`--no-ff`), tagged `phase-10`. Not pushed.
+- 2026-12-07 — Phase 11 plan `GO` with defaults Q1–Q10: turbulent profile for transitional cells
+  (no jitter); channel starts full; FLOWING ≥ 95 % nominal ṁ; HUD in the PyVista view now, Qt
+  overlay in Phase 12; transient Re / p via `channel_hydraulics`; fps reported as measured;
+  1280×720 30 fps MP4 + GIF; `jump_to_event` + keys; guided tour and fly-through in scope; 2D
+  schematic built now.
 
 ## Phase reports
 
@@ -1129,3 +1134,156 @@ Reviewers:
 - Mulisa T. Chali: mapping-equals-field tests, CI Xvfb step.
 
 Next phase:       Phase 11 — Flow Animation & "Ride the Flow"
+
+## Phase 11 — Flow Animation & "Ride the Flow" — READY FOR REVIEW
+
+Delivered:
+- `visualization/flow/velocity_profile.py`: visual cross-section profile in the wall coordinate
+  η = (r − r_co)/(r_box(θ) − r_co). Turbulent and transitional cells use the 1/7 power law, laminar
+  cells a parabola. Both are normalised so the subchannel area mean is 1, using exact η-moments
+  and Gauss–Legendre in θ (c = 1.12692 / 1.42446 for the reference geometry).
+- `visualization/flow/field.py`: `FlowField` / `FlowSnapshot`, holding only computed values.
+  - Steady: the stored arrays.
+  - Transient: snapshot temperatures, plus u, Re, regimes and face pressures from the solver's
+    own `channel_hydraulics` on each snapshot's T_b and ṁ (Q5).
+  - Travel time τ(z) = ∫dz/u is exact for the cell-wise constant u.
+- `visualization/flow/particles.py`: `ParticleSystem`.
+  - 200–10 000 particles (default 2 000), seeded uniformly over the subchannel; the channel
+    starts full.
+  - Marched in travel time, so the transit time is exact at any frame rate.
+  - Recycled at the outlet; trails.
+  - Optional jitter, labelled "cosmetic turbulence (not computed)", applied in turbulent cells
+    only.
+  - "Jump to z".
+- `visualization/timeline.py`: scenario events (labels built from the scenario values) and the
+  flow state FLOWING / REDUCED / STARTING / STOPPED.
+- `visualization/hud.py`: `HudState` / `hud_state` / `hud_lines`, giving at the particle's z:
+  - z, time in channel;
+  - T_b, T_w, T_clad,max, T_fuel,CL;
+  - q″, h, Re (regime), u;
+  - p and ΔP so far.
+- `visualization/flow/glyphs.py`:
+  - near-wall band coloured by T_w(z), labelled "visual cue, not a resolved boundary layer";
+  - optional pressure band;
+  - velocity arrow glyphs.
+- `visualization/flow_visualization.py`: `FlowAnimation`, a layer on the Phase 10 `ChannelScene`.
+  - Particles coloured by T_b (coolant colormap), updated in place.
+  - Playback 0.01–1× (default 0.05×, "Slow motion 20×"): play / pause / step / advance.
+  - Transient clock that loops or stops; events: jump / next / previous.
+  - Status line with flow state and an ṁ gauge.
+  - On-screen label "Flow visualization from 1D model — not CFD".
+- `visualization/camera/ride_the_flow.py`: `RideTheFlow`.
+  - Camera on one particle at true axial scale (1:1), looking up the channel, tilted toward the
+    rod.
+  - Arrow-key and mouse look; `r` releases.
+  - HUD text plus two PyVista 2D charts (position mini-map, T_b travelled).
+  - Everything is restored on release.
+- `visualization/camera/fly_through.py`: `FlyThroughCamera`, a free camera clamped to the coolant
+  region (W/S/A/D/Q/E).
+- `visualization/camera/guided_tour.py`: four stops (inlet → hottest fuel region → gap close-up →
+  outlet) with eased transitions. Every number in the captions comes from the result.
+- `visualization/recording.py`: `Recorder` (MP4 H.264 via imageio-ffmpeg, GIF via imageio; driven
+  frame by frame), `capture_frame`, `save_png` at 1×/2×/4×.
+- `visualization/flow/schematic_2d.py`: `FlowSchematic`, an animated P&ID-style matplotlib figure
+  (OO API).
+  - Channel gradient from T_in to T_out.
+  - Dashes moving at a speed ∝ mean u.
+  - Pump symbol with the flow state.
+  - `draw_frame(phase)`, `set_time(t)`.
+- `reactor_3d.py`: `set_coolant_visible`. The coolant volume is hidden while particles show and
+  restored on `close()`.
+- `scripts/phase11_flow_demo.py` (`--quick` for the integration test).
+- `CHANGELOG.md` entry.
+
+Tests: 648 passed / 1 skipped (CoolProp not installed, as before), 55 new; coverage 98.70 %
+(core physics/solver 99 %).
+Lint / types: ruff ✅ (check + format)  mypy --strict ✅ (104 files)
+
+Numerical checks (reference case, full mesh):
+
+| Check | Expected | Got | Error | Pass |
+|---|---|---|---|---|
+| Transit time, φ = 1 particle, 200 steps | Σ Δz/u = 0.778351 s | 0.778351 s | 5.7e-16 rel | ✅ (≤ 1 %) |
+| Transit time, slowest particle (φ = 0.6444), 600 steps | (Σ Δz/u)/φ = 1.207793 s | 1.207793 s | 1.7e-14 rel | ✅ (≤ 1 %) |
+| Profile area mean, 1/7 law (adaptive quadrature) | 1 | 1 | 2.2e-16 | ✅ (≤ 1e-6) |
+| Profile area mean, parabola (adaptive quadrature) | 1 | 1 | 4.4e-16 | ✅ (≤ 1e-6) |
+| Particle speed ratio after a ×0.8 flow step | ṁ ratio × ρ ratio per cell | same | 2.2e-16 rel (max) | ✅ (≤ 1e-9) |
+| HUD T_fuel,CL / Re / q″ at the cell centres | solver arrays | same | 0 | ✅ (≤ 1e-9) |
+| HUD ΔP at z = L | p[0] − p[−1] = 63 250.24 Pa | 63 250.24 Pa | 0 | ✅ (≤ 1e-9) |
+| Transient HUD Re / u / p | `channel_hydraulics` on the snapshot | same | ≤ 1e-9 | ✅ |
+| Particle colour | T_b interpolated at z | same | ≤ 1e-9 K | ✅ |
+
+Frame rate (`artifacts/phase-11/fps.md`).
+- Setup: off-screen, Intel Iris Xe, 2 000 particles, 1280 × 720, cutaway, isometric view.
+- Statistic: median of 100 frames (particle update + render) after 5 warm-up frames.
+- Glyphs and jitter are off, so these numbers are a best case; see Known issues.
+
+| Quality | Trails off | Trails on |
+|---|---|---|
+| HIGH | 143.2 fps (6.98 ms) | 118.6 fps (8.43 ms) |
+| MEDIUM | 200.0 fps (5.00 ms) | 122.1 fps (8.19 ms) |
+| LOW | 254.6 fps (3.93 ms) | 196.8 fps (5.08 ms) |
+
+The target is ≥ 30 fps at MEDIUM: met off-screen.
+
+Artifacts (`artifacts/phase-11/`):
+- `ride_the_flow.mp4`: 1280 × 720, 30 fps, 468 frames, one full transit at 0.05×.
+- `flow_step.gif`: ×0.85 flow step, real time, 120 frames, 640 × 360. Rendered at 1280 × 720 and
+  2×2 block-averaged so the on-screen text fits.
+- `tour_0_inlet.png` … `tour_3_outlet.png`.
+- `schematic.png`.
+- `fps.md`.
+- Development renders in `dev/`.
+
+Guided-tour captions (reference case, generated):
+- "Inlet: coolant enters at 292.0 °C, u = 4.70 m/s, Re = 446,751 (turbulent)."
+- "Peak centreline temperature here: 1305 °C at z = 1.87 m (51 % of L)."
+- "Across the 84 µm gap the temperature drops 190 K (fuel surface 564 °C to clad inner 374 °C)."
+- "Outlet: coolant leaves at 331.5 °C (+39.5 K); channel pressure drop 63.3 kPa."
+
+Known issues:
+- **Frame rates are off-screen numbers.** An interactive window (vsync, a bigger window, Qt in
+  Phase 12) will be slower; this was not measured.
+  - The benchmark leaves glyphs and jitter off. An earlier informal run with glyphs and jitter
+    on, at 900 × 700, was slower (about 35–87 fps across levels and trails) and was not
+    repeated with the script.
+- **GIF frame merging.** Pillow merges identical consecutive GIF frames into one longer frame.
+  A GIF of a paused view therefore has fewer frames, but the same duration. MP4 is not
+  affected; documented in `recording.py`.
+- **Ride view.** At true scale, with the cutaway, the rod surface fills much of the ride view.
+  The HUD and charts cover part of the 3D view at 1280 × 720.
+- **The velocity profile and jitter are visual models,** not computed; both are labelled on
+  screen. Particles do not interact with spacer grids; the 1D model has none by default.
+- **Not verified on Linux CI** (nothing pushed); render tests skip with the reason when there is
+  no GL context.
+- **The reference case still logs the existing warning** "subcooled boiling possible" (clad wall
+  619 K ≥ T_sat 617.9 K). This is outside the single-phase model and unchanged by this phase.
+
+Deviations from plan:
+- **Profile-normalisation test.** It uses an independent adaptive quadrature in (η, θ) at the
+  planned 1e-6 threshold, plus a Cartesian-grid cross-check at 1e-4 (the grid's own error is
+  about 1e-5).
+- **The HUD shows u as the cell value** (piecewise constant, as in the solver). The other cell
+  quantities are interpolated linearly between cell centres.
+- **GIF resolution.** The GIF is rendered at 1280 × 720 and downsampled, because at 640 × 360
+  the fixed-size on-screen text overlapped.
+- **The 2D schematic has its own label** "Schematic of the 1D model, not CFD".
+- **Additions not named in the plan:**
+  - `FlowAnimation.refresh()`, `texts()`, `velocity_samples()`, `frame_callbacks`;
+  - `RideTheFlow.hud_text()`;
+  - `ChannelScene.set_coolant_visible`;
+  - the wall band is hidden while riding, so the rod stays in view;
+  - tour captions are wrapped at 60 characters;
+  - the recorder pads odd frame sizes (H.264 needs even sizes);
+  - the VTK font cannot draw "ṁ" or "→", so on-screen text uses "mass flow" and "to".
+
+Reviewers:
+- Siyam S. Buzuneh: particles, cameras, HUD, recording, the look of the demo artifacts.
+- Imran N. Abajebal: velocity profile, transient u / Re / p via `channel_hydraulics`, transit-time
+  checks.
+- Geleta S. Jarso: guided-tour fuel and gap captions.
+- Leul A. Kassahun: `FlowAnimation`, `RideTheFlow`, `Recorder`, `FlowSchematic` and timeline API
+  for the Phase 12 Flow tab.
+- Mulisa T. Chali: test coverage, the demo integration test.
+
+Next phase:       Phase 12 — Desktop GUI (PySide6)

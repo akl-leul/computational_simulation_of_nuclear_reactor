@@ -44,3 +44,10 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   glow modes; quarter cutaway, exploded view, z-slice, Blueprint-3D; visual-only 17×17 assembly
   context; camera presets with eased transitions; transient playback with a time slider;
   HIGH / MEDIUM / LOW quality with GPU detection and fallback; render gallery script.
+- Phase 11: flow animation of the 1D model (labelled "not CFD"): travel-time particles with an
+  exact transit time, a visual 1/7-power-law / parabolic cross-section profile, T_b colouring,
+  trails, optional labelled cosmetic jitter; near-wall T_w band, pressure band, velocity glyphs;
+  playback 0.01–1× with scenario timeline events and flow state; "Ride the Flow" camera with a
+  HUD of computed values, mini-map and T_b sparkline; fly-through camera; guided tour with
+  captions from the results; MP4 / GIF recorder and scaled PNG; animated 2D flow schematic;
+  flow demo script with an fps benchmark.
