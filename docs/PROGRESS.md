@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 09 — Blueprint Engineering Drawings
-**Current step:** REPORT — waiting for `APPROVED`
+**Current phase:** Phase 10 — Realistic 3D Scene
+**Current step:** PLAN — waiting for `GO`
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -18,8 +18,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 06 | Transient Solver | ✅ approved, tag `phase-06` | [phase-06-transient-solver.md](phases/phase-06-transient-solver.md) |
 | 07 | Verification Suite & Auto Report | ✅ approved, tag `phase-07` | [phase-07-verification-report.md](phases/phase-07-verification-report.md) |
 | 08 | 2D Engineering Visualization | ✅ approved, tag `phase-08` | [phase-08-engineering-plots.md](phases/phase-08-engineering-plots.md) |
-| 09 | Blueprint Engineering Drawings | 🟡 ready for review | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
-| 10 | Realistic 3D Scene | ⏳ | — |
+| 09 | Blueprint Engineering Drawings | ✅ approved, tag `phase-09` | [phase-09-blueprint-drawings.md](phases/phase-09-blueprint-drawings.md) |
+| 10 | Realistic 3D Scene | 🔄 PLAN | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ⏳ | — |
 | 12 | Desktop GUI (PySide6) | ⏳ | — |
 | 13 | Hardening & Polish | ⏳ | — |
@@ -80,6 +80,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   pellet height; broken longitudinal view; standard 17×17 guide-tube pattern (VERIFY); static
   redrawable flow overlay (`flow_phase`); simulated rod next to the centre; sheets git-ignored;
   title-block date defaults to today (fixed in tests).
+- 2026-12-07 — Phase 09: user chose to add an `assume()` guard to the Phase 04 property test
+  `test_v4_property` (inputs kept in the single-phase domain).
+- 2026-12-07 — Phase 09 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-09`. Not pushed.
 
 ## Phase reports
 
@@ -864,7 +867,7 @@ Reviewers:
 
 Next phase:       Phase 09 — Blueprint Engineering Drawings
 
-## Phase 09 — Blueprint Engineering Drawings — READY FOR REVIEW
+## Phase 09 — Blueprint Engineering Drawings — ✅ APPROVED (2026-12-07)
 
 Delivered:
 - `visualization/blueprint/themes.py`: frozen `BlueprintTheme`. Three themes: `BLUEPRINT`
