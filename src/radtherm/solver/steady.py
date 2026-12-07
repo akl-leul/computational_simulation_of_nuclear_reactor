@@ -43,6 +43,9 @@ from radtherm.utils.logging_setup import current_run_id
 __all__ = ["SteadySolver", "solve_steady"]
 
 _LOG = logging.getLogger(__name__)
+#: With zero generated power the relative balance is undefined; a convected power below this
+#: absolute value (round-off of the radial solves) counts as a perfect balance.
+ZERO_POWER_ABS_TOL_W = 1.0e-6
 
 
 class SteadySolver:
@@ -131,7 +134,7 @@ class SteadySolver:
 
         result = _build_result(case, mesh, ctx, state, gen, monitor, rid, warnings)
         log_correlation_report(state.hydraulics.report, _LOG)
-        for line in warnings:
+        for line in result.summary.warnings:
             if line not in state.hydraulics.report.warnings:
                 _LOG.warning("result warning: %s", line)
         _LOG.info(
@@ -173,7 +176,7 @@ def _build_result(
     if q_gen > 0.0:
         energy_error = abs(q_gen - rise) / q_gen
     else:
-        energy_error = 0.0 if rise == 0.0 else float("inf")
+        energy_error = 0.0 if abs(rise) <= ZERO_POWER_ABS_TOL_W else float("inf")
 
     vol = ctx.grid.fuel_volumes_m2[None, :] * dz[:, None]
     avg_fuel = float(np.sum(rad.T_fuel_K * vol) / np.sum(vol))

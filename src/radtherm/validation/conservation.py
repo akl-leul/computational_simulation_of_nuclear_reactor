@@ -16,7 +16,10 @@ import numpy as np
 from radtherm.domain.results import SteadyResult
 from radtherm.physics.heat_generation import power_factor, total_power_W
 
-__all__ = ["SteadyEnergyBalance", "steady_energy_balance"]
+__all__ = ["ZERO_POWER_ABS_TOL_W", "SteadyEnergyBalance", "steady_energy_balance"]
+
+#: With zero generated power, a convected power below this (W) counts as a perfect balance.
+ZERO_POWER_ABS_TOL_W = 1.0e-6
 
 
 @dataclass(frozen=True)
@@ -38,7 +41,7 @@ class SteadyEnergyBalance:
         """|Q_gen − ṁ c_p ΔT| / Q_gen (0 if nothing is generated or convected)."""
         diff = abs(self.generated_W - self.convected_W)
         if self.generated_W == 0.0:
-            return 0.0 if diff == 0.0 else math.inf
+            return 0.0 if diff <= ZERO_POWER_ABS_TOL_W else math.inf
         return diff / self.generated_W
 
 
