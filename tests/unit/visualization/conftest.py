@@ -25,3 +25,18 @@ def transient() -> TransientResult:
         **{"numerics.end_time_s": 2.0, "numerics.time_step_s": 0.1},
     )
     return solve_transient(case)
+
+
+FLOW_STEP_FACTOR = 0.8
+
+
+@pytest.fixture(scope="session")
+def flow_step() -> TransientResult:
+    """A mass-flow step (×0.8 at t = 0.5 s), small mesh, 2 s."""
+    case = with_values(
+        load_preset("pwr_reference"),
+        scenario={"kind": "mass_flow_step", "time_s": 0.5, "flow_factor": FLOW_STEP_FACTOR},
+        **SMALL,
+        **{"numerics.end_time_s": 2.0, "numerics.time_step_s": 0.1},
+    )
+    return solve_transient(case)
