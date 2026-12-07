@@ -56,3 +56,21 @@ def test_generate_report_exit_code_on_failure(
     out = tmp_path / "r.md"
     assert module.main(["--out", str(out), "--figures", str(tmp_path / "f")]) == 1
     assert "❌ FAIL" in out.read_text(encoding="utf-8")
+
+
+def test_generate_report_restores_log_level(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import logging
+
+    from radtherm.validation.suite import VerificationSuiteResult
+
+    module = _load()
+    monkeypatch.setattr(
+        module, "run_verification_suite", lambda **_kw: VerificationSuiteResult((), (), ())
+    )
+    monkeypatch.setattr(module, "sensitivity_study", lambda _case: ())
+    logger = logging.getLogger("radtherm")
+    before = logger.level
+    assert module.main(["--out", str(tmp_path / "r.md"), "--figures", str(tmp_path / "f")]) == 0
+    assert logger.level == before

@@ -47,9 +47,18 @@ def _parse(argv: Sequence[str] | None) -> argparse.Namespace:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    """Run everything; return the process exit code."""
+    """Run everything; return the process exit code (the radtherm log level is restored)."""
     args = _parse(argv)
-    logging.getLogger("radtherm").setLevel(args.log_level.upper())
+    logger = logging.getLogger("radtherm")
+    previous = logger.level
+    logger.setLevel(args.log_level.upper())
+    try:
+        return _run(args)
+    finally:
+        logger.setLevel(previous)
+
+
+def _run(args: argparse.Namespace) -> int:
     start = time.perf_counter()
 
     suite = run_verification_suite(quick=args.quick, progress=lambda m: print(f"  running {m}"))
