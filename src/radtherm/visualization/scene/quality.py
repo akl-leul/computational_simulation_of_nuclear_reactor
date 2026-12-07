@@ -16,6 +16,8 @@ from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any, Literal
 
+import pyvista as pv
+
 __all__ = [
     "DEFAULT_QUALITY",
     "MIN_GL_VERSION",
@@ -35,6 +37,8 @@ MIN_GL_VERSION = (3, 2)
 """Below this OpenGL version the scene is rendered at LOW."""
 SOFTWARE_RENDERERS = ("llvmpipe", "softpipe", "gdi generic", "swiftshader", "software rasterizer")
 SSAO_RADIUS_FRACTION = 0.02
+SSAO_BIAS_FRACTION = 0.0005
+"""SSAO depth bias relative to the scene diagonal (VTK's absolute default is far too big)."""
 """SSAO sampling radius as a fraction of the scene's bounding-box diagonal."""
 
 
@@ -72,8 +76,11 @@ class QualitySettings:
 
 
 SETTINGS: dict[QualityLevel, QualitySettings] = {
+    # No level enables shadows: in VTK 9.7 the shadow pass fails to compile the shaders of
+    # unlit and line actors (slice, blueprint edges, highlight ring) and, together with SSAO,
+    # of any actor added after the first render. The flag stays for newer VTK versions.
     QualityLevel.HIGH: QualitySettings(
-        QualityLevel.HIGH, pbr=True, environment=True, shadows=True, ssao=True,
+        QualityLevel.HIGH, pbr=True, environment=True, shadows=False, ssao=True,
         anti_aliasing="ssaa", angular_resolution=96, pellets=PelletDetail.CHAMFERED,
     ),
     QualityLevel.MEDIUM: QualitySettings(
@@ -147,11 +154,29 @@ def choose_quality(requested: QualityLevel, caps: GLCapabilities) -> QualityLeve
 
 
 def _disable_all(plotter: Any) -> None:
-    for name in ("disable_ssao", "disable_shadows", "disable_anti_aliasing"):
+    for name in (
+        "disable_ssao",
+        "disable_shadows",
+        "disable_anti_aliasing",
+        "remove_environment_texture",
+    ):
         try:
             getattr(plotter, name)()
         except Exception:  # best-effort cleanup of optional features
             _logger.debug("could not call %s", name, exc_info=True)
+
+
+def _probe_render(plotter: Any) -> None:
+    """Render once and raise if VTK reports an error (e.g. a shader that fails to compile).
+
+    VTK only logs such errors, so without the probe a broken feature would render silently
+    wrong instead of triggering the fallback. Plotters without a render window are skipped.
+    """
+    ren_win = getattr(plotter, "ren_win", None)
+    if ren_win is None:
+        return
+    with pv.VtkErrorCatcher(raise_errors=True, send_to_logging=False):
+        ren_win.Render()
 
 
 def apply_quality(
@@ -160,6 +185,7 @@ def apply_quality(
     *,
     environment: Callable[[], Any] | None = None,
     scene_diagonal: float = 1.0,
+    probe: bool = True,
 ) -> QualityLevel:
     """Enable the render features of ``level``; step down while a feature fails.
 
@@ -167,7 +193,8 @@ def apply_quality(
         plotter: The PyVista plotter.
         level: Requested level.
         environment: Factory of the environment cubemap texture (None: no environment).
-        scene_diagonal: Bounding-box diagonal of the scene (sets the SSAO radius).
+        scene_diagonal: Bounding-box diagonal of the scene (sets the SSAO radius and bias).
+        probe: Render once after enabling the features and fall back if VTK reports errors.
 
     Returns:
         The level actually applied.
@@ -181,8 +208,13 @@ def apply_quality(
             if settings.shadows:
                 plotter.enable_shadows()
             if settings.ssao:
-                plotter.enable_ssao(radius=SSAO_RADIUS_FRACTION * scene_diagonal)
+                plotter.enable_ssao(
+                    radius=SSAO_RADIUS_FRACTION * scene_diagonal,
+                    bias=SSAO_BIAS_FRACTION * scene_diagonal,
+                )
             plotter.enable_anti_aliasing(settings.anti_aliasing)
+            if probe:
+                _probe_render(plotter)
         except Exception as exc:  # any GL/VTK failure → fall back
             lower = step_down(current)
             _logger.warning(
