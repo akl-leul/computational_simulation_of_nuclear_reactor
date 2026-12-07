@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 03 — Steady Radial Conduction (Fuel + Gap + Cladding)
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -12,7 +12,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 00 | Repository Scaffold & Tooling | ✅ approved, tag `phase-00` | [phase-00-scaffold.md](phases/phase-00-scaffold.md) |
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
-| 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | 🔄 PLAN | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
+| 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | 🔄 EXECUTE | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
 | 04 | Coolant Hydraulics & Heat-Transfer Correlations | ⏳ | — |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
 | 06 | Transient Solver | ⏳ | — |
@@ -45,6 +45,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   (see Phase 02 report). Policy unchanged: Claude does not push unless asked.
 - 2026-12-07 — Phase 02 `APPROVED`; merged `phase/02-heat-generation` into local `main` (`--no-ff`),
   tagged `phase-02`. Not pushed.
+- 2026-12-07 — Phase 03 plan `GO` with defaults: vertex-centred FV; fuel order shown via cladding/
+  transients in V6; new `solver/radial.py`; physics = coefficients, solver = assembly;
+  illustrative Dittus–Boelter h in the Phase 03 figure only.
 
 ## Phase reports
 
