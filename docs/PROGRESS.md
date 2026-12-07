@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** Phase 04 — Coolant Hydraulics & Heat-Transfer Correlations
-**Current step:** PLAN — awaiting `GO`
+**Current step:** EXECUTE
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -13,7 +13,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 01 | Configuration & Domain Model | ✅ approved, tag `phase-01` | [phase-01-config-domain.md](phases/phase-01-config-domain.md) |
 | 02 | Heat Generation | ✅ approved, tag `phase-02` | [phase-02-heat-generation.md](phases/phase-02-heat-generation.md) |
 | 03 | Steady Radial Conduction (Fuel + Gap + Cladding) | ✅ approved, tag `phase-03` | [phase-03-radial-conduction.md](phases/phase-03-radial-conduction.md) |
-| 04 | Coolant Hydraulics & Heat-Transfer Correlations | 🔄 PLAN | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
+| 04 | Coolant Hydraulics & Heat-Transfer Correlations | 🔄 EXECUTE | [phase-04-hydraulics.md](phases/phase-04-hydraulics.md) |
 | 05 | Coolant Energy & Coupled Steady-State Solver | ⏳ | — |
 | 06 | Transient Solver | ⏳ | — |
 | 07 | Verification Suite & Auto Report | ⏳ | — |
@@ -51,6 +51,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — User-performed history rewrite (removed Co-Authored-By trailers, rewrote all
   hashes/tags, removed `origin`). New commits carry no Co-Authored-By trailer.
 - 2026-12-07 — Phase 03 `APPROVED`; merged into local `main` (`--no-ff`), tagged `phase-03`. Not pushed.
+- 2026-12-07 — Phase 04 plan `GO` with defaults: linear Nu/f blends in transition; system pressure
+  at inlet plenum; even spacer-grid placement; laminar Nu = 4.36 (branch unreachable at min flow);
+  `physics/hydraulics.py`; physics returns reports, solver logs once per run.
 
 ## Phase reports
 
