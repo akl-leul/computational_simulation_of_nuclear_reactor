@@ -176,3 +176,57 @@ All terms are positive for a pressure decrease in upward flow:
 Reference case (constant properties): u = 4.702 m/s, Re = 4.47 × 10⁵, Nu = 725.0,
 h = 34 472 W/(m²·K), f = 0.01491, and ΔP = 37.19 (friction) + 12.04 (local) + 26.06 (elevation)
 = 75.29 kPa. See `artifacts/phase-04/hydraulics_reference.md`.
+
+## 5. Coolant energy and the coupled steady state (equation 7) — Phase 05
+
+### 5.1 Coolant energy (steady eq. 7)
+
+In steady state, with flow in +z, eq. 7 becomes ṁ c_p dT_b/dz = h P_w (T_w − T_b) = q'_wall. A
+first-order upwind (donor-cell) finite volume over cell i gives:
+
+    ṁ c_p,i (T_{i+½} − T_{i−½}) = Q_i = 2π r_co h_i (T_w,i − T_b,i) Δz_i,   T_{½} = T_in,
+    T_b,i = T_{i+½}
+
+- **Wall heat Q_i:** it comes from the radial solution of slice i. In steady state it equals the
+  exact heat generated in the cell to round-off, because the radial scheme conserves energy (§3.3).
+  So the **face** temperatures match the analytical solution (V3) to round-off.
+- **Cell values:** each cell carries its outlet-face temperature, so at the cell centres it is
+  first-order accurate. With N_z = 50 and the sine profile the offset is about 1.6 % of the
+  coolant rise (0.62 K at the power peak). The observed order is ≈ 1.
+- **Specific heat:** c_p,i is the cell value at the previous Picard iterate. A full enthalpy
+  formulation is not used (eq. 7 is written with c_p).
+- **Saturation:** T_b ≥ T_sat(P) raises `PhysicsRangeError`.
+
+### 5.2 Picard coupling
+
+1. **Initial guess:** march the generated heat with the inlet properties. Each solid starts at its
+   slice's bulk temperature.
+2. **Iteration:** hydraulics(T_b) → radial solve of all slices (one sparse solve) → wall heat →
+   coolant march → under-relaxed T_b (ω applies to T_b only).
+3. **Stopping rule:** stop when max |ΔT| over the fuel, cladding and bulk temperatures is below
+   `picard_tolerance_K` (default 10⁻⁶ K). After `picard_max_iterations` (default 100), a
+   `ConvergenceError` reports the last residuals.
+
+Convergence speed:
+- **Constant properties: 2 iterations.** h does not depend on T_b, and the steady wall heat does
+  not depend on h.
+- **T-dependent properties: a few more.** About 7 for a linear test property model.
+
+### 5.3 Results
+
+- **Fields:** T_fuel(r,z), T_clad(r,z), T_b at cells and faces, T_w, h, q'', q', u, Re, Pr, Nu, f,
+  the flow regime and the face pressures.
+- **Summary:** the maximum and fuel-volume-weighted average fuel temperature, the maximum clad
+  temperature, T_in and T_out, Q_gen, ṁ, Re (inlet, outlet, average), ΔP and the energy-balance
+  error |Q_gen − Σ ṁ c_p,i ΔT_i| / Q_gen.
+- **Warnings:** the correlation report, plus a warning when the cladding wall reaches T_sat
+  (subcooled boiling is possible but not modelled).
+
+At the reference point the hottest wall cell (z ≈ 2.5 m) is about 1 K above T_sat, so this warning
+appears for the reference case.
+
+### 5.4 Assumptions
+
+- Axial conduction in the solids is neglected (1.5D): slices couple only through the coolant.
+- Single-phase liquid only. A wall temperature above T_sat is reported, not modelled.
+- Properties are evaluated at the system (inlet-plenum) pressure.
