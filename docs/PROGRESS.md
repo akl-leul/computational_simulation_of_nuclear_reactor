@@ -22,7 +22,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 10 | Realistic 3D Scene | ✅ approved, tag `phase-10` | [phase-10-3d-scene.md](phases/phase-10-3d-scene.md) |
 | 11 | Flow Animation & "Ride the Flow" | ✅ approved, tag `phase-11` | [phase-11-flow-animation.md](phases/phase-11-flow-animation.md) |
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
-| 13 | Hardening & Polish | ⏳ | — |
+| 13 | Hardening & Polish | 🔄 PLAN | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ⏳ | — |
 
 ## Decisions log
