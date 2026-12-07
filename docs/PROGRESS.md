@@ -124,6 +124,15 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   only, `release.yml` parse-tested (Q3); unsigned exes (Q4); no CoolProp, ffmpeg included (Q5);
   GUI screenshots in `docs/figures/gui/` (Q6); self-test records the 3D mode (Q7);
   `5 - Production/Stable` (Q8); long-export issue left for after 1.0.0 (Q9).
+- 2026-12-07 — v2.0 Power Plant add-on plan (`docs/plant/PLAN.md`) `GO` with the proposed
+  defaults: CLAUDE.md scope exception for the add-on only (lumped point kinetics, simplified
+  decay heat and trips, plant-level lumped T-H; still no CFD, boiling/CHF, burnup, severe
+  accidents, real-plant replication) (Q1); Phase 14 finished and approved first, then
+  `feature/plant3d` from `main` (Q2); ADR-0002 (`tabulated` scenario) and ADR-0003 (7th tab,
+  Ctrl+7, two GUI tests updated) approved (Q3); M1–M10 without approval stops (Q4); hot-rod
+  F_ΔH 1.20 with freeze + alarm at saturation (Q5); `pwr_reference` unchanged (Q6); Python-
+  generated assets (Q7); High-GPU fps not measured here (Q8); ANS-5.1-1979 group fit (Q9);
+  local tag only, release on your push (Q10); TTS off by default (Q12).
 
 ## Phase reports
 
