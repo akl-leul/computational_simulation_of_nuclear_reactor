@@ -12,7 +12,7 @@ ZERO_CELSIUS_K = 273.15
 """Temperature of 0 °C expressed in kelvin (exact by definition)."""
 
 
-def celsius_to_kelvin(temp_C: float) -> float:  # noqa: N803 - unit suffix is intentional
+def celsius_to_kelvin(temp_C: float) -> float:
     """Convert a temperature from degrees Celsius to kelvin.
 
     Args:
@@ -24,7 +24,7 @@ def celsius_to_kelvin(temp_C: float) -> float:  # noqa: N803 - unit suffix is in
     return temp_C + ZERO_CELSIUS_K
 
 
-def kelvin_to_celsius(temp_K: float) -> float:  # noqa: N803 - unit suffix is intentional
+def kelvin_to_celsius(temp_K: float) -> float:
     """Convert a temperature from kelvin to degrees Celsius.
 
     Args:
