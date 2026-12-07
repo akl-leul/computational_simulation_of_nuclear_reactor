@@ -59,3 +59,20 @@ def test_schematic_flow_step(flow_step: TransientResult) -> None:
     assert "REDUCED" in s.state_text.get_text()
     assert s.dash_speed < fast
     assert s.inlet_text.get_text().endswith(" K")
+
+
+@pytest.mark.parametrize("width_in", [4.4, 3.8])
+def test_schematic_labels_fit_in_the_figure(steady: SteadyResult, width_in: float) -> None:
+    """Phase 13 polish: inlet / outlet / pump labels are not clipped at the right edge."""
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    schematic = FlowSchematic(steady)
+    schematic.draw_frame(0.0)
+    schematic.figure.set_size_inches(width_in, 5.0)
+    canvas = FigureCanvasAgg(schematic.figure)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    right = schematic.figure.bbox.width
+    for text in (schematic.inlet_text, schematic.outlet_text, schematic.state_text):
+        assert text.get_text()
+        assert text.get_window_extent(renderer).x1 <= right, text.get_text()

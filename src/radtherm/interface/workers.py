@@ -12,6 +12,7 @@ Owner: Leul A. Kassahun · Mulisa T. Chali (pause / cancel tests).
 from __future__ import annotations
 
 import logging
+import sys
 import threading
 import time
 from enum import Enum
@@ -85,6 +86,14 @@ class SimulationWorker(QObject):
     @Slot()
     def run(self) -> None:
         """Run the simulation and emit exactly one of finished / cancelled / failed."""
+        # A QThread is not a Python thread, so a tracer installed for new threads (coverage,
+        # debuggers) never reaches it; adopt it here. No-op when none is installed.
+        tracer = threading.gettrace()
+        if tracer is not None:
+            sys.settrace(tracer)  # applies to frames started from here on
+        self._execute()
+
+    def _execute(self) -> None:
         try:
             result = self.service.run(
                 self.case,

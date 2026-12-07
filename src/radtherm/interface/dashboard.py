@@ -32,6 +32,8 @@ from radtherm.visualization.style import TemperatureUnit
 __all__ = ["SCHEMATIC_FPS", "MetricCard", "SummaryTab", "metric_cards"]
 
 SCHEMATIC_FPS = 30
+SCHEMATIC_MIN_WIDTH_PX = 380
+"""Wide enough for the inlet / outlet / pump labels beside the channel."""
 CARD_COLUMNS = 3
 _WARN_COLOUR = "#A61B29"
 
@@ -198,7 +200,7 @@ class SummaryTab(QWidget):
             result, unit=self.unit, time_s=self.time_cursor.time_s or 0.0
         )
         self.canvas = make_canvas(self.schematic.figure)
-        self.canvas.setMinimumWidth(220)
+        self.canvas.setMinimumWidth(SCHEMATIC_MIN_WIDTH_PX)
         self.schematic_box.addWidget(self.canvas)
         self.timer.start()
 

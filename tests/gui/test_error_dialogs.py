@@ -95,3 +95,17 @@ def test_excepthook_dialog(window: MainWindow) -> None:
     dialog = _dialog(window)
     assert dialog.report.title == "Unexpected error"
     assert "KeyError" in dialog.report.traceback
+
+
+def test_unexpected_run_failure_dialog(
+    window: MainWindow, qtbot: QtBot, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def crash(*_: Any, **__: Any) -> Result:
+        raise ZeroDivisionError("division by zero")
+
+    monkeypatch.setattr(window.controller.service, "run", crash)
+    with qtbot.waitSignal(window.controller.failed, timeout=RUN_TIMEOUT_MS):
+        window.start_run("steady")
+    report = _dialog(window).report
+    assert report.title == "Unexpected error" and report.kind == "ZeroDivisionError"
+    assert window.controller.state.name == "DONE"
