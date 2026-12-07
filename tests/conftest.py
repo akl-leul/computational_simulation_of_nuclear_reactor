@@ -26,3 +26,45 @@ def tmp_log_dir(tmp_path: Path) -> Iterator[Path]:
     for handler in list(logger.handlers):
         handler.close()
         logger.removeHandler(handler)
+
+
+_GL_STATUS: str | None = None
+"""Empty string once an off-screen OpenGL context worked; otherwise the skip reason."""
+
+
+def _probe_gl() -> str:
+    """Try one off-screen render (starting Xvfb on Linux without a display)."""
+    import sys
+
+    import pyvista as pv
+
+    if sys.platform.startswith("linux") and not os.environ.get("DISPLAY"):
+        try:
+            pv.start_xvfb()
+        except OSError as exc:  # Xvfb not installed
+            return f"no display and Xvfb could not start: {exc}"
+    try:
+        plotter = pv.Plotter(off_screen=True, window_size=[64, 48])
+        plotter.add_mesh(pv.Sphere())
+        image = plotter.screenshot()
+        plotter.close()
+    except Exception as exc:  # any VTK/GL failure means no usable context
+        return f"no off-screen OpenGL context: {exc}"
+    if image is None or image.size == 0:
+        return "off-screen render returned an empty image"
+    return ""
+
+
+@pytest.fixture
+def render_plotter() -> Iterator[object]:
+    """A small off-screen PyVista plotter; the test is skipped (with the reason) without GL."""
+    global _GL_STATUS
+    if _GL_STATUS is None:
+        _GL_STATUS = _probe_gl()
+    if _GL_STATUS:
+        pytest.skip(_GL_STATUS)
+    import pyvista as pv
+
+    plotter = pv.Plotter(off_screen=True, window_size=[320, 240])
+    yield plotter
+    plotter.close()

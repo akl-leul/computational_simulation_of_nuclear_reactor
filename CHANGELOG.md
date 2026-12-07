@@ -39,3 +39,8 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
   gap detail, broken-view longitudinal section with live T_b overlay and flow arrows,
   subchannel sheet with A / P_w / D_h, 17×17 lattice plan), three themes, title block,
   multi-page PDF / SVG / 300-dpi PNG export, blueprint gallery script.
+- Phase 10: realistic 3D channel scene (PyVista): true-radius fuel / gap / clad / coolant
+  meshes with the computed temperatures, pellet stack, plenum and spring; realistic, thermal and
+  glow modes; quarter cutaway, exploded view, z-slice, Blueprint-3D; visual-only 17×17 assembly
+  context; camera presets with eased transitions; transient playback with a time slider;
+  HIGH / MEDIUM / LOW quality with GPU detection and fallback; render gallery script.
