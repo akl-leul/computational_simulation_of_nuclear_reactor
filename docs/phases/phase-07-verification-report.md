@@ -62,13 +62,13 @@ joins them. The core still never imports matplotlib.
 ```python
 @dataclass(frozen=True)
 class CheckResult:
-    check_id: str         # "V1", "V9b", "V10c", ...
-    title: str            # "Fuel radial profile vs analytical parabola"
-    criterion: str        # "max rel. error < 0.5 %"
-    value: float          # measured quantity (e.g. 3.1e-12)
-    threshold: float      # 5e-3
+    check_id: str  # "V1", "V9b", "V10c", ...
+    title: str  # "Fuel radial profile vs analytical parabola"
+    criterion: str  # "max rel. error < 0.5 %"
+    value: float  # measured quantity (e.g. 3.1e-12)
+    threshold: float  # 5e-3
     passed: bool
-    detail: str = ""      # mesh, case, note (e.g. "default mesh 30/8/50")
+    detail: str = ""  # mesh, case, note (e.g. "default mesh 30/8/50")
 ```
 
 Each `check_vN(...)` function runs the same computation as the existing test and returns one or

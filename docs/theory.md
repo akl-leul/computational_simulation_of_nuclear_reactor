@@ -283,3 +283,63 @@ The Phase 05 assumptions also apply. In addition:
 - the coolant heat capacity ρ A c_p is lagged;
 - the coolant is incompressible, so there is no momentum transient (ṁ(t) is imposed);
 - the steady pressure-drop correlations are applied at each step.
+
+## 7. Numerical verification method — Phase 07
+
+This is **numerical verification**: it checks that the discrete equations are solved correctly,
+by comparing them with analytical solutions, conservation laws and limiting cases of the *same*
+model. It does not compare the model with experiments. The checks V1–V10 (master prompt §4) are
+implemented in `radtherm.validation.suite`, tested in `tests/`, and listed in
+`docs/verification_report.md`, which `scripts/generate_verification_report.py` regenerates.
+
+### 7.1 Observed order of accuracy
+
+For a sequence of runs with step sizes h₁ > h₂ > … and errors e_i:
+
+    p_i = ln(e_i / e_{i+1}) / ln(h_i / h_{i+1})
+
+- **Exact reference:** e_i = |f_i − f_exact|.
+- **No exact reference:** e_i = |f_i − f_{i+1}|, the difference between successive grids. For
+  f_h = f + C h^p + …, these differences shrink at the same order p.
+- **Richardson estimate** of the limit from the three finest runs (refinement ratio r):
+
+      f_∞ ≈ f_finest + (f_finest − f_previous) / (r^p − 1)
+
+### 7.2 What the mesh study (V6) shows
+
+| Quantity | Reference | Result |
+|---|---|---|
+| Clad ΔT vs N_c | analytical log profile | order 2.000 (second-order flux in cylindrical FV) |
+| Fuel profile vs N_f | analytical parabola | **exact** to round-off |
+| Coolant T_b at cell centres vs N_z | analytical sine solution | order 1.000 (donor-cell upwind) |
+| Coupled average fuel T vs N_z | successive differences | order 1.000, monotone |
+
+- **Fuel profile:** with uniform q''' and constant k the solution is quadratic in r. The
+  vertex-centred volumes integrate it exactly, so the error is zero apart from round-off and no
+  order can be measured.
+- **Coolant T_b at the faces:** these are exact to round-off too, because the march conserves
+  energy and the cell heat inputs are exact integrals (V3).
+- **Peak fuel temperature:** this is a maximum over cells, so it depends on where the cell faces
+  fall relative to the hot spot. For example, N_z = 25 and N_z = 50 give the same peak cell value,
+  because both peak cells end at z = 0.52 L and the sine is symmetric about L/2. The peak is
+  therefore reported, not used for an order.
+
+### 7.3 Sensitivity coefficient
+
+`radtherm.validation.sensitivity` changes one input at a time (ṁ, q', h_gap, T_in), solves the
+steady state and records the peak fuel temperature, the peak clad temperature and T_out.
+
+The normalised coefficient at the nominal value x₀ (central difference) is:
+
+    S = (x₀ / (y₀ − T_in)) · ∂y/∂x
+
+It gives the percentage change of the temperature rise above the inlet per percent change of the
+input. For T_in itself the slope ∂y/∂T_in is reported.
+
+With constant properties, three responses are exact and are tested:
+- the peak fuel T is linear in 1/h_gap, with slope q'_peak / (2π R_f);
+- every temperature shifts one-for-one with T_in;
+- every temperature rise scales with q'.
+
+A point the model cannot represent is recorded as invalid or out of range, not silently dropped.
+This covers an estimated outlet at or above T_sat, or a solver range error.
