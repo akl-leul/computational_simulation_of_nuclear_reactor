@@ -18,8 +18,6 @@ def test_module_version() -> None:
     assert __version__ in proc.stdout
 
 
-
-
 def test_no_command_prints_help(capsys: pytest.CaptureFixture[str]) -> None:
     assert main([]) == EXIT_OK
     assert "usage: radtherm" in capsys.readouterr().out
