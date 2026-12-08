@@ -155,6 +155,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   minimap, breadcrumbs, Enter fuel rod → 3D View / Ride the Flow and Back to plant) done.
 - 2026-12-08 — Plant add-on M8 (picking, info cards with live values, sparklines and an
   "illustrative" badge, callout labels, x-ray, per-part cutaways, system highlight) done.
+- 2026-12-08 — Plant add-on M9 (operator console, annunciator, mimic, trends, scenario panel,
+  event log CSV, 3D control room with a live wall display, guided tour with MP4 export) done.
 
 ## Phase reports
 

@@ -13,8 +13,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M6 3D world and live mapping | ✅ checkpoint passed |
 | M7 Navigation and hand-off | ✅ checkpoint passed |
 | M8 Interaction | ✅ checkpoint passed |
-| M9 Control room, console, tour | 🔄 |
-| M10 Hardening, packaging, docs | ⏳ |
+| M9 Control room, console, tour | ✅ checkpoint passed |
+| M10 Hardening, packaging, docs | 🔄 |
 
 ## Notes
 
@@ -260,4 +260,29 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 - **Known issues:** a label's leader line points at the centre of its part's bounding box, and labels are not tested for occlusion, so the line can land on a part in front.
 - **Checks:** 1199 passed, 1 skipped (CoolProp not installed) in 22 min; ruff and mypy clean.
   - The coverage total of that run (90 %) is not meaningful: M9 files were added and measured files edited while it ran (the suite was left running so work could go on), so the coverage figures come from the M9 run.
+
+### M9 — Control room, console, tour (2026-12-08)
+
+- **Delivered:**
+  - **Qt control room** (a panel under the 3D view), with sub-tabs:
+    - an operator console: rods auto or manual, bank target, load setpoint, pressure control, RCP start/stop, reactor and turbine trip and reset, speed, pause. Commands the model marks `needs_confirmation` ask first;
+    - the annunciator: priority colours, flashing until acknowledged, first-out border, Acknowledge and Reset;
+    - a live mimic: clicking a symbol selects that part in 3D, and a card's "Show in mimic" highlights the symbol;
+    - pyqtgraph trends: power, temperatures, reactivity and core flow from the 1 Hz ring buffer;
+    - the scenario panel: the 9 bundled scenarios run headless on a worker thread, with a checks table and optional CSV;
+    - the event log, with "Save session log" (`plant/logbook.py`, CSV).
+  - **3D control room:** a new zone inside the auxiliary building (the building is hidden there). Its wall display is driven by the live state, and walk colliders cover the floor slab, the console and the desk. Two teleports.
+  - **Guided tour** (`plant3d/tour.py`): 7 stops (≈ 75 s), with captions filled from the live `PlantState`, a continuous camera path and a slow drift during each stop. The tab gets a Tour button and "Export tour video…" (MP4 through the existing `Recorder`), with captions burned into the frames.
+  - The GUI gets the control-room types through `services/plant_controls.py` (ADR-0001).
+- **Checkpoint (pytest-qt):**
+  - Console trip → rods > 95 % in and power < 10 % within 5 s, both in the trends and on the live session in the tab.
+  - RCP stop → core flow coasts down monotonically in the trends.
+  - The annunciator goes flashing → steady (acknowledged), and Reset keeps an active alarm lit.
+  - The tour MP4 frame count equals duration × fps (checked by reading the file back).
+  - Artifacts are in `artifacts/plant/m9/`, including a 24 s MP4 of the first three stops.
+- **Deviations:**
+  - The optional text-to-speech is not implemented (it would need a new dependency).
+  - The 3D control room is open-topped (no ceiling mesh), and its consoles' screens are static; only the wall display is live.
+  - The tour export shows one fixed snapshot (the live state when it starts), not a scenario replay.
+- **Observed in the renders:** stopping one RCP at full power trips the reactor on low RCS flow within about 2 s (shown in `trends_rcp_stop_then_trip.png`). This is the protection logic's expected response, not a fault.
 
