@@ -49,6 +49,8 @@ _FRAME_HISTORY = 600
 _PBR_TASK = "simplepbr update"
 _PERCENTILE_P95 = 95.0
 _MS_PER_S = 1000.0
+EXPOSURE_EV = -0.8
+"""Tone-mapping exposure (EV stops) of the PBR pipeline."""
 
 
 @dataclass(frozen=True)
@@ -152,7 +154,12 @@ class Engine:
 
             try:
                 self.pipeline = simplepbr.init(
-                    enable_shadows=shadows, use_normal_maps=False, msaa_samples=msaa
+                    enable_shadows=shadows,
+                    use_normal_maps=True,
+                    use_occlusion_maps=True,
+                    enable_fog=True,
+                    exposure=EXPOSURE_EV,
+                    msaa_samples=msaa,
                 )
             except Exception as exc:  # simplepbr / Panda3D raise plain Exception
                 regions = [str(r.getCamera()) for r in self.base.win.getDisplayRegions()]
@@ -173,6 +180,17 @@ class Engine:
         )
         _log.info("3D engine open: %s", self.info)
         return self.info
+
+    def set_environment(self, env_map: Any) -> bool:
+        """Use a simplepbr ``EnvMap`` for image-based lighting.
+
+        Returns:
+            Whether it was applied (False without the PBR pipeline).
+        """
+        if self.pipeline is None:
+            return False
+        self.pipeline.env_map = env_map
+        return True
 
     def resize(self, size: tuple[int, int]) -> None:
         """Follow the host widget's size (embedded / own window)."""

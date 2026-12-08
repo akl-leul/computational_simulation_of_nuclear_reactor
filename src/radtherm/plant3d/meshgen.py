@@ -28,6 +28,7 @@ __all__ = [
     "Mesh",
     "MeshNode",
     "box",
+    "box_uvs",
     "cylinder",
     "extrude",
     "heightfield",
@@ -55,10 +56,18 @@ _UINT32 = 5125
 _ARRAY_BUFFER = 34962
 _ELEMENT_ARRAY_BUFFER = 34963
 _TRIANGLES = 4
+_LINEAR = 9729
+_LINEAR_MIPMAP_LINEAR = 9987
+_REPEAT = 10497
+TEXTURE_FOLDER = "textures"
+"""Folder (next to the .glb files) holding the shared texture PNGs."""
+TEXTURE_KINDS = ("basecolor", "orm", "normal")
+"""Maps of a texture set: base colour (sRGB), occlusion-roughness-metallic, normal (tangent)."""
 _MIN_SEGMENTS = 3
 _FULL_TURN_DEG = 360.0
 _MIN_PATH_POINTS = 2
 _PARALLEL_EPS = 1e-9
+_Z_AXIS = 2
 
 
 @dataclass(frozen=True)
@@ -70,18 +79,36 @@ class Material:
     metallic: float = 0.0
     roughness: float = 0.6
     emissive: tuple[float, float, float] = (0.0, 0.0, 0.0)
+    texture: str | None = None
+    """Texture set name (``textures/<name>_basecolor.png`` / ``_orm.png`` / ``_normal.png``)."""
+    tile_m: float = 1.0
+    """Size of one texture tile on the surface (m)."""
 
-    def to_gltf(self) -> dict[str, object]:
-        """The glTF ``materials[]`` entry."""
+    def to_gltf(self, textures: dict[str, int] | None = None) -> dict[str, object]:
+        """The glTF ``materials[]`` entry.
+
+        Args:
+            textures: glTF texture index of ``"basecolor"``, ``"orm"`` and ``"normal"`` when the
+                material is textured (factors then multiply the textures).
+        """
+        pbr: dict[str, object] = {
+            "baseColorFactor": list(self.base_color),
+            "metallicFactor": self.metallic,
+            "roughnessFactor": self.roughness,
+        }
         out: dict[str, object] = {
             "name": self.name,
-            "pbrMetallicRoughness": {
-                "baseColorFactor": list(self.base_color),
-                "metallicFactor": self.metallic,
-                "roughnessFactor": self.roughness,
-            },
+            "pbrMetallicRoughness": pbr,
             "doubleSided": True,
         }
+        if textures:  # the maps hold the absolute values (made from these factors)
+            pbr["baseColorFactor"] = [1.0, 1.0, 1.0, self.base_color[3]]
+            pbr["metallicFactor"] = 1.0
+            pbr["roughnessFactor"] = 1.0
+            pbr["baseColorTexture"] = {"index": textures["basecolor"]}
+            pbr["metallicRoughnessTexture"] = {"index": textures["orm"]}
+            out["normalTexture"] = {"index": textures["normal"]}
+            out["occlusionTexture"] = {"index": textures["orm"]}
         if any(self.emissive):
             out["emissiveFactor"] = list(self.emissive)
         if self.base_color[3] < 1.0:
@@ -96,8 +123,12 @@ class Mesh:
     positions: FloatArray
     normals: FloatArray
     indices: IndexArray
+    uvs: FloatArray | None = None
+    """Texture coordinates in metres on the surface; None: box-projected when written."""
 
     def __post_init__(self) -> None:
+        if self.uvs is not None and self.uvs.shape != (len(self.positions), 2):
+            raise ValueError("uvs must have shape (n, 2)")
         if self.positions.ndim != 2 or self.positions.shape[1] != 3:
             raise ValueError("positions must have shape (n, 3)")
         if self.normals.shape != self.positions.shape:
@@ -115,7 +146,10 @@ class Mesh:
     def translated(self, offset: Sequence[float]) -> Mesh:
         """A copy moved by ``offset`` (m)."""
         return Mesh(
-            self.positions + np.asarray(offset, dtype=np.float64), self.normals, self.indices
+            self.positions + np.asarray(offset, dtype=np.float64),
+            self.normals,
+            self.indices,
+            self.uvs,
         )
 
     def transformed(self, matrix: FloatArray, offset: Sequence[float] = (0.0, 0.0, 0.0)) -> Mesh:
@@ -125,11 +159,14 @@ class Mesh:
             self.positions @ m.T + np.asarray(offset, dtype=np.float64),
             _normalized(self.normals @ m.T),
             self.indices,
+            self.uvs,
         )
 
     def flipped(self) -> Mesh:
         """The same surface facing the other way (reversed winding and normals)."""
-        return Mesh(self.positions, -self.normals, self.indices.reshape(-1, 3)[:, ::-1].ravel())
+        return Mesh(
+            self.positions, -self.normals, self.indices.reshape(-1, 3)[:, ::-1].ravel(), self.uvs
+        )
 
     def bounds(self) -> tuple[FloatArray, FloatArray]:
         """Axis-aligned bounding box (min corner, max corner)."""
@@ -204,7 +241,12 @@ def lathe(
         d_ = c + 1
         tris.append(np.stack([a, b, d_, a, d_, c], axis=1).reshape(-1))
     indices = np.concatenate(tris).astype(np.uint32)
-    return Mesh(pos.reshape(-1, 3), _normalized(nor.reshape(-1, 3)), indices)
+    # u: distance around (θ r), v: distance along the profile from its first point's height
+    arc = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(prof, axis=0), axis=1))])
+    uv = np.empty((rows, segments + 1, 2))
+    uv[:, :, 0] = float(np.max(prof[:, 0])) * (angles - a0)[None, :]  # straight seams on domes
+    uv[:, :, 1] = (prof[0, 1] + arc)[:, None]
+    return Mesh(pos.reshape(-1, 3), _normalized(nor.reshape(-1, 3)), indices, uv.reshape(-1, 2))
 
 
 def cylinder(radius: float, height: float, segments: int = 32, *, capped: bool = True) -> Mesh:
@@ -264,11 +306,30 @@ def merge(meshes: Sequence[Mesh]) -> Mesh:
     if not meshes:
         raise ValueError("nothing to merge")
     offsets = np.cumsum([0] + [len(m.positions) for m in meshes[:-1]])
+    uvs = None
+    if any(m.uvs is not None for m in meshes):
+        uvs = np.vstack(
+            [m.uvs if m.uvs is not None else box_uvs(m.positions, m.normals) for m in meshes]
+        )
     return Mesh(
         np.vstack([m.positions for m in meshes]),
         np.vstack([m.normals for m in meshes]),
         np.concatenate([m.indices + np.uint32(o) for m, o in zip(meshes, offsets, strict=True)]),
+        uvs,
     )
+
+
+def box_uvs(positions: FloatArray, normals: FloatArray) -> FloatArray:
+    """Box projection (m): each vertex is projected on the plane facing its normal's main axis.
+
+    Walls get (horizontal, z), so vertical texture features stay vertical; floors get (x, y).
+    """
+    axis = np.argmax(np.abs(normals), axis=1)
+    uv = np.empty((len(positions), 2))
+    x, y, z = positions[:, 0], positions[:, 1], positions[:, 2]
+    uv[:, 0] = np.where(axis == 0, y, x)
+    uv[:, 1] = np.where(axis == _Z_AXIS, y, z)
+    return uv
 
 
 def rotation(axis: str, deg: float) -> FloatArray:
@@ -381,9 +442,20 @@ def tube(
         a = i * (segments + 1) + np.arange(segments)
         c = a + (segments + 1)
         tris.append(np.stack([a, c, c + 1, a, c + 1, a + 1], axis=1).reshape(-1))
-    side = Mesh(pos.reshape(-1, 3), ring.reshape(-1, 3), np.concatenate(tris).astype(np.uint32))
+    along = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+    uv = np.empty((rows, segments + 1, 2))
+    uv[:, :, 0] = radius * ang[None, :]
+    uv[:, :, 1] = along[:, None]
+    side = Mesh(
+        pos.reshape(-1, 3),
+        ring.reshape(-1, 3),
+        np.concatenate(tris).astype(np.uint32),
+        uv.reshape(-1, 2),
+    )
     if _closed_volume_sign(side) < 0.0:
-        side = Mesh(side.positions, side.normals, side.indices.reshape(-1, 3)[:, ::-1].ravel())
+        side = Mesh(
+            side.positions, side.normals, side.indices.reshape(-1, 3)[:, ::-1].ravel(), side.uvs
+        )
     if not capped:
         return side
     caps = []
@@ -559,6 +631,20 @@ class _GlbBuilder:
         self.materials: list[Material] = []
         self.meshes: list[dict[str, object]] = []
         self.nodes: list[dict[str, object]] = []
+        self.images: list[dict[str, object]] = []
+        self.textures: list[dict[str, object]] = []
+        self._texture_sets: dict[str, dict[str, int]] = {}
+
+    def texture_set(self, name: str) -> dict[str, int]:
+        """The glTF texture indices of a texture set (external, shared PNG images)."""
+        if name not in self._texture_sets:
+            ids = {}
+            for kind in TEXTURE_KINDS:
+                self.images.append({"uri": f"{TEXTURE_FOLDER}/{name}_{kind}.png"})
+                self.textures.append({"source": len(self.images) - 1, "sampler": 0})
+                ids[kind] = len(self.textures) - 1
+            self._texture_sets[name] = ids
+        return self._texture_sets[name]
 
     def _view(self, data: bytes, target: int) -> int:
         while len(self.blob) % 4:
@@ -575,6 +661,11 @@ class _GlbBuilder:
         pos = _to_y_up(node.mesh.positions).astype(np.float32)
         nor = _to_y_up(node.mesh.normals).astype(np.float32)
         idx = node.mesh.indices.astype(np.uint32)
+        uv_src = node.mesh.uvs
+        if uv_src is None:
+            uv_src = box_uvs(node.mesh.positions, node.mesh.normals)
+        # glTF v runs down the image: flip so that +v (up on walls) is up in the texture
+        uv = np.column_stack([uv_src[:, 0], -uv_src[:, 1]]) / node.material.tile_m
         p_acc = len(self.accessors)
         self.accessors.append(
             {
@@ -596,6 +687,14 @@ class _GlbBuilder:
         )
         self.accessors.append(
             {
+                "bufferView": self._view(uv.astype(np.float32).tobytes(), _ARRAY_BUFFER),
+                "componentType": _FLOAT,
+                "count": len(uv),
+                "type": "VEC2",
+            }
+        )
+        self.accessors.append(
+            {
                 "bufferView": self._view(idx.tobytes(), _ELEMENT_ARRAY_BUFFER),
                 "componentType": _UINT32,
                 "count": len(idx),
@@ -607,8 +706,12 @@ class _GlbBuilder:
                 "name": node.name,
                 "primitives": [
                     {
-                        "attributes": {"POSITION": p_acc, "NORMAL": p_acc + 1},
-                        "indices": p_acc + 2,
+                        "attributes": {
+                            "POSITION": p_acc,
+                            "NORMAL": p_acc + 1,
+                            "TEXCOORD_0": p_acc + 2,
+                        },
+                        "indices": p_acc + 3,
                         "material": self.materials.index(node.material),
                         "mode": _TRIANGLES,
                     }
@@ -649,11 +752,24 @@ class _GlbBuilder:
             "scenes": [scene],
             "nodes": self.nodes,
             "meshes": self.meshes,
-            "materials": [m.to_gltf() for m in self.materials],
+            "materials": [
+                m.to_gltf(self.texture_set(m.name) if m.texture else None) for m in self.materials
+            ],
             "accessors": self.accessors,
             "bufferViews": self.views,
             "buffers": [{"byteLength": len(self.blob)}],
         }
+        if self.textures:
+            doc["images"] = self.images
+            doc["textures"] = self.textures
+            doc["samplers"] = [
+                {
+                    "magFilter": _LINEAR,
+                    "minFilter": _LINEAR_MIPMAP_LINEAR,
+                    "wrapS": _REPEAT,
+                    "wrapT": _REPEAT,
+                }
+            ]
         text = json.dumps(doc, separators=(",", ":")).encode("utf-8")
         text += b" " * (-len(text) % 4)
         total = 12 + 8 + len(text) + 8 + len(self.blob)

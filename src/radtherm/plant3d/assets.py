@@ -22,11 +22,16 @@ from typing import Any, Literal, Self
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
-from radtherm.plant3d.assetlib import GENERATORS, LEVELS, build_lods
-from radtherm.plant3d.meshgen import read_glb_json, write_lod_glb
+from radtherm.plant3d.assetlib import GENERATORS, LEVELS, MATERIALS, build_lods
+from radtherm.plant3d.meshgen import TEXTURE_FOLDER, read_glb_json, write_lod_glb
+from radtherm.plant3d.textures import DEFAULT_SIZE as TEXTURE_SIZE
+from radtherm.plant3d.textures import write_texture_set
 from radtherm.utils import paths
 from radtherm.utils.exceptions import ExportError, PlantConfigError
 from radtherm.version import __version__
+
+TEXTURE_ANISOTROPY = 8
+"""Anisotropic filtering degree of the asset textures (grazing views of floors, walls)."""
 
 __all__ = [
     "AssetEntry",
@@ -150,6 +155,7 @@ def _stamp(manifest: AssetManifest) -> dict[str, object]:
     return {
         "radtherm": __version__,
         "generator_version": manifest.generator_version,
+        "texture_size": TEXTURE_SIZE,
         "assets": sorted(a.id for a in manifest.asset),
     }
 
@@ -158,6 +164,7 @@ def build_assets(
     out_dir: Path,
     manifest: AssetManifest | None = None,
     ids: Iterable[str] | None = None,
+    texture_size: int = TEXTURE_SIZE,
 ) -> list[BuiltAsset]:
     """Generate assets into ``out_dir`` and write the stamp.
 
@@ -165,6 +172,7 @@ def build_assets(
         out_dir: Destination folder (created).
         manifest: The manifest (default: the bundled one).
         ids: Only these assets (default: all; the stamp is written only for a full build).
+        texture_size: Edge of the generated texture maps (px).
 
     Raises:
         PlantConfigError: For an unknown id or an invalid manifest.
@@ -173,6 +181,7 @@ def build_assets(
     man = manifest or load_manifest()
     wanted = list(ids) if ids is not None else [a.id for a in man.asset]
     built = []
+    used: set[str] = set()
     t0 = time.perf_counter()
     for asset_id in wanted:
         try:
@@ -180,6 +189,7 @@ def build_assets(
         except KeyError:
             raise PlantConfigError(f"no asset {asset_id!r} in the manifest") from None
         lods = build_lods(asset_id)
+        used.update(n.material.name for level in lods for n in level)
         tris = tuple(sum(n.mesh.triangle_count for n in level) for level in lods)
         extras: dict[str, object] = {
             "id": entry.id,
@@ -192,6 +202,10 @@ def build_assets(
         }
         path = write_lod_glb(lods, out_dir / f"{asset_id}.glb", extras=extras)
         built.append(BuiltAsset(entry, path, tris, tuple(len(level) for level in lods)))
+    for name in sorted(used):
+        mat = MATERIALS[name]
+        if mat.texture is not None:
+            write_texture_set(mat, out_dir / TEXTURE_FOLDER, texture_size)
     if ids is None:
         try:
             (out_dir / STAMP_FILE).write_text(json.dumps(_stamp(man)), encoding="utf-8")
@@ -254,7 +268,7 @@ def load_asset(loader: Any, path: Path, entry: AssetEntry) -> Any:
     Raises:
         ExportError: If Panda3D cannot load the file or it lacks the LOD groups.
     """
-    from panda3d.core import Filename, LODNode, NodePath
+    from panda3d.core import Filename, LODNode, NodePath, SamplerState
 
     model = loader.loadModel(Filename.fromOsSpecific(str(path)), noCache=True)
     if model is None or model.isEmpty():
@@ -269,5 +283,9 @@ def load_asset(loader: Any, path: Path, entry: AssetEntry) -> Any:
         group.reparentTo(holder)
         lod.addSwitch(entry.switch_m[i], near)
         near = entry.switch_m[i]
+    for tex in holder.findAllTextures():  # trilinear + anisotropic: no shimmer at a distance
+        tex.setMinfilter(SamplerState.FT_linear_mipmap_linear)
+        tex.setMagfilter(SamplerState.FT_linear)
+        tex.setAnisotropicDegree(TEXTURE_ANISOTROPY)
     holder.setTag("asset", entry.id)
     return holder
