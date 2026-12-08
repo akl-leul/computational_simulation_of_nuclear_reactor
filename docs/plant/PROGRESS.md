@@ -9,8 +9,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M2 Plant model core + hot-rod adapter | ✅ checkpoint passed |
 | M3 RCS, SG, turbine, condenser | ✅ checkpoint passed |
 | M4 Control, protection, scenarios, CLI | ✅ checkpoint passed |
-| M5 Assets as code | 🔄 |
-| M6 3D world and live mapping | ⏳ |
+| M5 Assets as code | ✅ checkpoint passed |
+| M6 3D world and live mapping | 🔄 |
 | M7 Navigation and hand-off | ⏳ |
 | M8 Interaction | ⏳ |
 | M9 Control room, console, tour | ⏳ |
@@ -134,3 +134,53 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   **Checks:** 982 passed, 1 skipped (CoolProp not installed); coverage 96.3 % overall, core
   99 %, `plant/` 99 %; ruff and mypy clean. Wall time 7 h 34 min: the PC was evidently asleep for
   most of it (the test process used only about 10 min of CPU in the first 7 h).
+- 2026-12-08 — **M5 done.**
+  **New code:**
+  - `plant3d/meshgen.py` gains new primitives:
+    - a lathe with a partial sweep;
+    - `shell`, a wall of revolution whose cut faces are capped, so cutaways need no boolean
+      operations;
+    - `tube`, swept along a path with parallel-transport frames;
+    - `extrude`, using ear-clipping triangulation;
+    - `strut`, `heightfield` and `rotation`, plus `Mesh.transformed` / `flipped`;
+    - `write_lod_glb`, which writes groups `lod0`…`lod2` and the asset metadata in the scene
+      extras.
+  - `plant3d/assetlib.py`: 23 generators, each producing 3 levels of detail, with a PBR
+    metallic-roughness palette of 22 materials. Nodes are named `part.material`. The moving or
+    toggled parts are `rotor`, `head`, and `shell`/`cutaway`; the 270° cutaways are built by
+    construction. The public loop-layout constants let M6 join the pipes to the SG and the RCP.
+  - `plant3d/assets.py`: the validated manifest (`configs/plant/assets/manifest.toml`: budgets,
+    LOD switch distances, zone, instancing), `build_assets`, `ensure_assets` (a stamped
+    per-user cache), `glb_lod_triangles` and `load_asset` (builds a Panda3D `LODNode`).
+  - `tools/assets/build_assets.py` (budget table, `--check`) and `tools/assets/gallery.py`
+    (off-screen turntables, LOD comparisons and `gallery.png` in `artifacts/plant/m5/`).
+
+  **Checkpoint:** every manifest entry builds and loads in Panda3D as a 3-switch `LODNode`, with
+  no window needed. All 23 assets are within their triangle budgets at every LOD, LOD0 > LOD1 >
+  LOD2. A full build takes 0.6 s and 6.3 MB.
+
+  **Largest LOD0 counts against their budgets:**
+
+  | Asset | LOD0 triangles | Budget |
+  |---|---|---|
+  | terrain | 59.2k | 60k |
+  | steam generator | 30.4k | 50k |
+  | reactor vessel | 13.2k | 60k |
+
+  **Deviations:**
+  - The generators live in the package, not under `tools/assets/`, so a frozen build can
+    regenerate the assets.
+  - The manifest is in `configs/plant/assets/` (already bundled) rather than `assets/plant/`.
+  - The generated `.glb` files go to the per-user data folder, or `assets/plant/generated/`
+    (git-ignored); none are committed.
+  - No normal maps or textures: materials are factor-only PBR.
+  - The CRDM is its own instanced asset, and the walkways/stairs row is split into two assets.
+  - The fuel assembly's LOD1 draws every other rod (same outline, a quarter of the triangles).
+  - Self-intersecting polygons are not detected by the triangulator; the generators pass only
+    hand-written outlines.
+
+  **To review visually:**
+  - The control-room console arc is rough; it gets a fuller build in M9.
+  - The line span and the fuel rod are very thin at gallery scale.
+  **Checks:** 1072 passed, 1 skipped (CoolProp not installed) in 15 min; coverage 96.5 %
+  overall, core 99 %, `plant/` 99 %, the new `plant3d` modules 97–99 %; ruff and mypy clean.

@@ -147,6 +147,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-08 — Plant add-on M4 (control, protection trips, annunciator, 9 TOML scenarios,
   `radtherm plant run/list` CLI) done; PV7/PV9 pass, all scenarios pass headless; the load-follow
   T_avg check uses the 3 K alarm band (deviation noted in `docs/plant/PROGRESS.md`).
+- 2026-12-08 — Plant add-on M5 (assets as code: 23 generated assets × 3 LODs, PBR materials,
+  manifest, turntable gallery) done; every asset loads and is within its triangle budget.
 
 ## Phase reports
 
