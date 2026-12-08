@@ -36,6 +36,7 @@ from radtherm.interface.error_dialog import ErrorDialog
 from radtherm.interface.flow_view import FlowTab, RecordingJob
 from radtherm.interface.log_viewer import LogViewer
 from radtherm.interface.parameters import ParameterPanel
+from radtherm.interface.plant.handoff import HandoffBanner, RodHandoff
 from radtherm.interface.plant.plant_tab import PlantTab
 from radtherm.interface.plot_widgets import PlotsTab
 from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
@@ -188,7 +189,19 @@ class MainWindow(QMainWindow):
             (self.plant, TAB_PLANT),
         ):
             self.results.add(widget, title)
-        self.setCentralWidget(self.results)
+        self.handoff_banner = HandoffBanner()
+        central = QWidget()
+        central_lay = QVBoxLayout(central)
+        central_lay.setContentsMargins(0, 0, 0, 0)
+        central_lay.addWidget(self.handoff_banner)
+        central_lay.addWidget(self.results, 1)
+        self.setCentralWidget(central)
+        self.rod_handoff = RodHandoff(
+            self.time_cursor, self.results, self.plant, self.viewer, self.flow, self.handoff_banner
+        )
+        self.rod_handoff.failed.connect(
+            lambda msg: self.statusBar().showMessage(msg, RESULT_WARNING_MS)
+        )
         self.status_label = QLabel()
         self.statusBar().addPermanentWidget(self.status_label)
 

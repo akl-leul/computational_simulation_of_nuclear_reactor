@@ -10,23 +10,54 @@ Three ways to show it, tried in this order:
 
 A ``QTimer`` drives the frames; it stops while the tab is hidden.
 
+Navigation (M7): orbit / fly / walk, a teleport menu, breadcrumbs of the zoom levels, Up one
+level (Backspace), a clickable minimap and **Enter fuel rod**, which asks the main window to show
+the plant's hot rod in the existing PyVista rod scene (:mod:`radtherm.interface.plant.handoff`).
+
 Owner: Leul A. Kassahun.
 """
 
 from __future__ import annotations
 
 import logging
+import math
+import time
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QGuiApplication, QHideEvent, QImage, QPixmap, QResizeEvent, QShowEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import (
+    QAction,
+    QGuiApplication,
+    QHideEvent,
+    QImage,
+    QKeySequence,
+    QPixmap,
+    QResizeEvent,
+    QShortcut,
+    QShowEvent,
+)
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QMenu,
+    QPushButton,
+    QToolButton,
+    QVBoxLayout,
+    QWidget,
+)
 
+from radtherm.interface.plant.minimap import Minimap
+from radtherm.interface.plant.nav_input import NavInputCollector
 from radtherm.services.plant_service import (
+    NAV_MODES,
     PLANT_DISCLAIMER,
     PlantSession,
     PlantView3D,
+    breadcrumbs,
+    minimap_shapes,
     plant3d_availability,
+    teleport_names,
 )
 from radtherm.utils.exceptions import RadthermError
 
@@ -39,6 +70,17 @@ FRAME_INTERVAL_MS = 16
 STATS_INTERVAL_FRAMES = 60
 _HEADLESS_PLATFORMS = ("offscreen", "minimal")
 _MIN_VIEW_PX = (320, 240)
+ROD_ZONES = ("vessel", "assembly")
+"""Zones from which "Enter fuel rod" is offered (the next level down is the rod)."""
+UP_KEY = "Backspace"
+CRUMB_SEP = "> "
+ZONE_TITLES = {
+    "site": "Site",
+    "containment": "Containment",
+    "vessel": "Vessel",
+    "assembly": "Fuel assembly",
+    "turbine_hall": "Turbine hall",
+}
 
 
 def uses_mirror() -> bool:
@@ -64,11 +106,16 @@ class _NativeHost(QWidget):
 class PlantTab(QWidget):
     """The Power Plant workspace: the running plant shown in the 3D view, and a status line.
 
+    Signals:
+        enterRodRequested: The user asked to enter the fuel rod (hand-off to the rod scene).
+
     Args:
         parent: Parent widget.
         work_dir: Folder for the generated 3D assets (default: the per-user cache).
         hot_rod: Run the hot-rod fuel-channel solver alongside the plant.
     """
+
+    enterRodRequested = Signal()
 
     def __init__(
         self, parent: QWidget | None = None, *, work_dir: Path | None = None, hot_rod: bool = True
@@ -76,6 +123,8 @@ class PlantTab(QWidget):
         super().__init__(parent)
         self.view3d = PlantView3D()
         self.session: PlantSession | None = None
+        self._last_frame_s: float | None = None
+        self._shown_zone = ""
         self.hot_rod = hot_rod
         self.work_dir = work_dir
         self.mode: str | None = None
@@ -99,14 +148,68 @@ class PlantTab(QWidget):
         self.mirror = QLabel()
         self.mirror.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.mirror.setMinimumSize(*_MIN_VIEW_PX)
+        self.mirror.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        self.mirror.setMouseTracking(True)
+        self.nav_input = NavInputCollector(self)
+        self.mirror.installEventFilter(self.nav_input)
+
+        self.mode_box = QComboBox()
+        for m in NAV_MODES:
+            self.mode_box.addItem(m.capitalize(), m)
+        self.mode_box.setToolTip(
+            "Orbit: drag to turn, right-drag to pan, wheel to zoom · Fly: drag to look, WASD, Q/E"
+            " · Walk: WASD, drag to look, Space jump, C crouch, Shift run"
+        )
+        self.mode_box.currentIndexChanged.connect(self._mode_changed)
+        self.teleport_button = QToolButton()
+        self.teleport_button.setText("Teleport")
+        self.teleport_button.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        menu = QMenu(self.teleport_button)
+        self.teleport_actions: dict[str, QAction] = {}
+        for name in teleport_names():
+            act = menu.addAction(name)
+            act.triggered.connect(lambda _=False, n=name: self.teleport(n))
+            self.teleport_actions[name] = act
+        self.teleport_button.setMenu(menu)
+        self.up_button = QPushButton("Up one level")
+        self.up_button.setToolTip(f"Up one zoom level ({UP_KEY})")
+        self.up_button.clicked.connect(self.up_one_level)
+        self.rod_button = QPushButton("Enter fuel rod")
+        self.rod_button.setToolTip("Show the plant's hot rod in the 3D rod scene and Ride the Flow")
+        self.rod_button.clicked.connect(self.enterRodRequested.emit)
+        self.crumbs = QHBoxLayout()
+        self.crumb_buttons: list[QPushButton] = []
+        self.minimap = Minimap()
+        self.minimap.clicked.connect(self._map_clicked)
+        nav = QHBoxLayout()
+        nav.addWidget(QLabel("Navigate"))
+        nav.addWidget(self.mode_box)
+        nav.addWidget(self.teleport_button)
+        nav.addWidget(self.up_button)
+        nav.addLayout(self.crumbs)
+        nav.addStretch(1)
+        nav.addWidget(self.rod_button)
+        self.nav_bar = QWidget()
+        self.nav_bar.setLayout(nav)
+        self.nav_bar.setEnabled(False)
+        self.up_shortcut = QShortcut(QKeySequence(UP_KEY), self)
+        self.up_shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.up_shortcut.activated.connect(self.up_one_level)
         self.message = QLabel(self.unavailable_reason)
         self.message.setWordWrap(True)
         self.message.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay = QVBoxLayout(self)
         lay.addLayout(top)
-        lay.addWidget(self.host, 1)
-        lay.addWidget(self.mirror, 1)
-        lay.addWidget(self.message, 1)
+        lay.addWidget(self.nav_bar)
+        view = QHBoxLayout()
+        view.addWidget(self.host, 1)
+        view.addWidget(self.mirror, 1)
+        view.addWidget(self.message, 1)
+        side = QVBoxLayout()
+        side.addWidget(self.minimap)
+        side.addStretch(1)
+        view.addLayout(side)
+        lay.addLayout(view, 1)
         lay.addWidget(self.status)
         self.host.hide()
         self.mirror.hide()
@@ -138,6 +241,8 @@ class PlantTab(QWidget):
                 continue
             self.mode = candidate
             self._start_session()
+            self.nav_bar.setEnabled(True)
+            self._sync_nav()
             self.timer.start()
             self._show_status()
             return True
@@ -181,6 +286,8 @@ class PlantTab(QWidget):
     def stop(self) -> None:
         """Stop the frames and the plant, and close the 3D view."""
         self.timer.stop()
+        self.nav_bar.setEnabled(False)
+        self.nav_input.clear()
         if self.session is not None:
             self.session.stop()
             self.session = None
@@ -189,9 +296,15 @@ class PlantTab(QWidget):
 
     # -- frames -------------------------------------------------------------------------------
     def _tick(self) -> None:
+        now = time.perf_counter()
+        dt = now - self._last_frame_s if self._last_frame_s is not None else 0.0
+        self._last_frame_s = now
         try:
             if self.session is not None:
                 self.view3d.update(self.session.latest())
+            inp = self.nav_input.take() if self.mode == "mirror" else None
+            self.view3d.navigate(inp, dt)
+            self._sync_nav()
             self.view3d.step()
             if self.mode == "mirror":
                 self._mirror_frame()
@@ -204,6 +317,70 @@ class PlantTab(QWidget):
         self._frames += 1
         if self._frames % STATS_INTERVAL_FRAMES == 0:
             self._show_status()
+
+    # -- navigation ---------------------------------------------------------------------------
+    def _mode_changed(self) -> None:
+        mode = self.mode_box.currentData()
+        if self.view3d.is_open and mode != self.view3d.nav_mode:
+            self.view3d.set_nav_mode(mode)
+            self.mirror.setFocus()
+
+    def teleport(self, name: str) -> None:
+        """Jump to a place of the teleport menu."""
+        if self.view3d.is_open:
+            self.view3d.teleport(name)
+            self._sync_nav()
+
+    def up_one_level(self) -> None:
+        """Go one zoom level up (no-op at the site)."""
+        if self.view3d.is_open:
+            self.view3d.up_one_level()
+            self._sync_nav()
+
+    def go_to_zone(self, zone: str) -> None:
+        """Go to a zone smoothly (breadcrumbs)."""
+        if self.view3d.is_open:
+            self.view3d.set_zone(zone, animate=True)  # type: ignore[arg-type]
+            self._sync_nav()
+
+    def _map_clicked(self, x: float, y: float) -> None:
+        if self.view3d.is_open:
+            self.view3d.go_to_xy(x, y)
+
+    def _sync_nav(self) -> None:
+        """Bring the navigation bar and minimap in line with the view."""
+        zone = self.view3d.zone
+        if zone != self._shown_zone:
+            self._shown_zone = zone
+            self._rebuild_crumbs(zone)
+            extent, shapes = minimap_shapes(zone)
+            self.minimap.set_map(extent, shapes)
+            self.up_button.setEnabled(zone != "site")
+            self.rod_button.setEnabled(zone in ROD_ZONES)
+        mode = self.view3d.nav_mode
+        if self.mode_box.currentData() != mode:
+            self.mode_box.blockSignals(True)
+            self.mode_box.setCurrentIndex(self.mode_box.findData(mode))
+            self.mode_box.blockSignals(False)
+        pose = self.view3d.camera_pose()
+        if pose is not None:
+            d = pose.direction
+            heading = math.degrees(math.atan2(-float(d[0]), float(d[1])))
+            self.minimap.set_marker(pose.pos[0], pose.pos[1], heading)
+
+    def _rebuild_crumbs(self, zone: str) -> None:
+        for b in self.crumb_buttons:
+            self.crumbs.removeWidget(b)
+            b.deleteLater()
+        self.crumb_buttons = []
+        trail = breadcrumbs(zone)
+        for i, level in enumerate(trail):
+            b = QPushButton((CRUMB_SEP if i else "") + ZONE_TITLES.get(level, level))
+            b.setFlat(True)
+            b.setEnabled(level != zone)
+            b.clicked.connect(lambda _=False, z=level: self.go_to_zone(z))
+            self.crumbs.addWidget(b)
+            self.crumb_buttons.append(b)
 
     def _mirror_frame(self) -> None:
         rgb = self.view3d.frame_rgb()
@@ -236,6 +413,8 @@ class PlantTab(QWidget):
     def hideEvent(self, event: QHideEvent) -> None:
         """Pause the frames while the tab is hidden."""
         self.timer.stop()
+        self.nav_input.clear()
+        self._last_frame_s = None
         super().hideEvent(event)
 
     def resizeEvent(self, event: QResizeEvent) -> None:
