@@ -91,9 +91,15 @@ def main(argv: list[str] | None = None) -> int:
         return _self_test(args)
     configure_logging()
     app = create_app()
+    from radtherm.interface.splash import make_splash
+
+    splash = make_splash()
+    splash.show()
+    app.processEvents()
     window = create_window()
     install_excepthook(window)
     window.show()
+    splash.finish(window)
     _LOG.info("RADTHERM GUI started")
     return int(app.exec())
 

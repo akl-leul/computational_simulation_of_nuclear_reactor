@@ -303,3 +303,28 @@ def test_tour_plays_and_exports(window: MainWindow, qtbot: QtBot, _panda: None) 
     assert "could not be written" in tab.status.text()
     tab.stop()
     assert tab.export_tour(Path("tour.mp4")) == 0  # closed: nothing to render
+
+
+# ------------------------------------------------------------------------- quality (M10)
+def test_quality_choice_is_saved_and_reopens_the_view(
+    window: MainWindow, qtbot: QtBot, _panda: None
+) -> None:
+    tab = _open_plant(window, qtbot)
+    settings = window.settings
+    assert tab.quality_box.currentData() == "auto"
+    detected = settings.plant_detected_quality
+    assert detected in ("low", "medium", "high")  # the probe ran on first open
+    assert tab.view3d.quality.name == detected  # auto follows the probe
+    session = tab.session
+    tab.xray_button.setChecked(True)
+    other = "low" if detected != "low" else "high"
+    tab.quality_box.setCurrentIndex(tab.quality_box.findData(other))
+    wanted = tab.quality_box.currentData()
+    assert tab.view3d.quality.name == wanted and tab.mode == "mirror"
+    assert tab.session is session and session is not None and session.running  # plant kept
+    assert not tab.xray_button.isChecked()  # the view's controls were reset
+    assert settings.plant_quality == wanted
+    assert tab.timer.interval() == tab.view3d.quality.frame_interval_ms
+    qtbot.waitUntil(lambda: tab.view3d.stats() is not None and tab.view3d.stats().frames > 1)
+    tab._show_status()
+    assert f"· {wanted} ·" in tab.status.text()

@@ -55,16 +55,20 @@ from radtherm.interface.plant.control_room import ControlRoomPanel
 from radtherm.interface.plant.info_card import InfoCardPanel
 from radtherm.interface.plant.minimap import Minimap
 from radtherm.interface.plant.nav_input import NavInputCollector
+from radtherm.interface.settings import AppSettings
 from radtherm.services.plant_service import (
     NAV_MODES,
     PLANT_DISCLAIMER,
+    QUALITY_NAMES,
     SYSTEMS,
     PlantSession,
     PlantView3D,
+    QualityName,
     TourTimeline,
     breadcrumbs,
     minimap_shapes,
     plant3d_availability,
+    resolve_quality,
     teleport_names,
 )
 from radtherm.utils.exceptions import RadthermError
@@ -141,14 +145,25 @@ class PlantTab(QWidget):
         parent: Parent widget.
         work_dir: Folder for the generated 3D assets (default: the per-user cache).
         hot_rod: Run the hot-rod fuel-channel solver alongside the plant.
+        settings: Where the quality choice and the GPU probe result are kept (None: this
+            session only).
     """
 
     enterRodRequested = Signal()
 
     def __init__(
-        self, parent: QWidget | None = None, *, work_dir: Path | None = None, hot_rod: bool = True
+        self,
+        parent: QWidget | None = None,
+        *,
+        work_dir: Path | None = None,
+        hot_rod: bool = True,
+        settings: AppSettings | None = None,
     ) -> None:
         super().__init__(parent)
+        self.settings = settings
+        self.detected_quality: str | None = (
+            settings.plant_detected_quality if settings is not None else None
+        )
         self.view3d = PlantView3D()
         self.session: PlantSession | None = None
         self._last_frame_s: float | None = None
@@ -168,8 +183,20 @@ class PlantTab(QWidget):
         self.window_button = QPushButton("Open in separate window")
         self.window_button.setEnabled(self.available)
         self.window_button.clicked.connect(lambda: self.start("window"))
+        self.quality_box = QComboBox()
+        self.quality_box.addItem("Quality: Auto", "auto")
+        for q in QUALITY_NAMES:
+            self.quality_box.addItem(f"Quality: {q.capitalize()}", q)
+        choice = settings.plant_quality if settings is not None else "auto"
+        self.quality_box.setCurrentIndex(max(0, self.quality_box.findData(choice)))
+        self.quality_box.setToolTip(
+            "Render quality (shadows, anti-aliasing, detail distance, frame rate). Auto picks"
+            " one from the graphics card."
+        )
+        self.quality_box.currentIndexChanged.connect(self._quality_changed)
         top = QHBoxLayout()
         top.addWidget(self.banner, 1)
+        top.addWidget(self.quality_box)
         top.addWidget(self.window_button)
 
         self.host = _NativeHost()
@@ -305,9 +332,11 @@ class PlantTab(QWidget):
                 self.view3d.close()
                 continue
             self.mode = candidate
+            self._probe_quality()
             self._start_session()
             self.nav_bar.setEnabled(True)
             self._sync_nav()
+            self.timer.setInterval(self.view3d.quality.frame_interval_ms)
             self.timer.start()
             self._show_status()
             return True
@@ -315,10 +344,74 @@ class PlantTab(QWidget):
         self.message.show()
         return False
 
+    @property
+    def quality(self) -> QualityName:
+        """The quality preset the view opens with (the choice, else the probe, else medium)."""
+        return resolve_quality(self.quality_box.currentData(), self.detected_quality)
+
+    def _probe_quality(self) -> None:
+        """On Auto, remember the probe's recommendation and reopen once if it differs."""
+        recommended = self.view3d.recommended_quality
+        if recommended is None or self.detected_quality == recommended:
+            return
+        self.detected_quality = recommended
+        if self.settings is not None:
+            self.settings.plant_detected_quality = recommended
+        if self.quality_box.currentData() == "auto" and self.view3d.quality.name != recommended:
+            _log.info("3D plant: GPU probe recommends %s quality; reopening", recommended)
+            self._reopen_view()
+
+    def _quality_changed(self) -> None:
+        choice = str(self.quality_box.currentData())
+        if self.settings is not None:
+            self.settings.plant_quality = choice
+        if self.mode is not None and self.view3d.quality.name != self.quality:
+            self._reopen_view()
+
+    def _reset_view_controls(self) -> None:
+        self.end_tour()
+        self.nav_input.clear()
+        self.card.blockSignals(True)
+        self.card.close_card()
+        self.card.blockSignals(False)
+        for b in (self.xray_button, self.labels_button):
+            b.blockSignals(True)
+            b.setChecked(False)
+            b.blockSignals(False)
+        self.system_box.blockSignals(True)
+        self.system_box.setCurrentIndex(0)
+        self.system_box.blockSignals(False)
+
+    def _reopen_view(self) -> None:
+        """Reopen the 3D view with the current quality; the plant session keeps running."""
+        mode = self.mode
+        if mode is None:
+            return
+        self.timer.stop()
+        self._reset_view_controls()
+        self.view3d.close()
+        try:
+            self._open(mode)
+        except RadthermError as exc:
+            self.failure = f"{mode}: {exc}"
+            _log.warning("3D plant view (%s) failed to reopen: %s", mode, exc)
+            self.view3d.close()
+            self.mode = None
+            self.nav_bar.setEnabled(False)
+            self.message.setText(f"The 3D plant view could not restart. {self.failure}")
+            self.message.show()
+            return
+        self._shown_zone = ""
+        self._sync_nav()
+        self.timer.setInterval(self.view3d.quality.frame_interval_ms)
+        self.timer.start()
+        self._show_status()
+
     def _open(self, mode: str) -> None:
         self.host.setVisible(mode == "embedded")
         self.mirror.setVisible(mode == "mirror")
         self.message.hide()
+        quality = self.quality
         if mode == "embedded":
             self.host.show()
             QGuiApplication.processEvents()
@@ -327,11 +420,14 @@ class PlantTab(QWidget):
                 self._size(self.host),
                 parent_handle=int(self.host.winId()),
                 work_dir=self.work_dir,
+                quality=quality,
             )
         elif mode == "mirror":
-            self.view3d.open("offscreen", self._size(self.mirror), work_dir=self.work_dir)
+            self.view3d.open(
+                "offscreen", self._size(self.mirror), work_dir=self.work_dir, quality=quality
+            )
         else:
-            self.view3d.open("window", (1280, 720), work_dir=self.work_dir)
+            self.view3d.open("window", (1280, 720), work_dir=self.work_dir, quality=quality)
             self.message.setText("The 3D plant is open in its own window.")
             self.message.show()
 
@@ -362,19 +458,8 @@ class PlantTab(QWidget):
     def stop(self) -> None:
         """Stop the frames and the plant, and close the 3D view."""
         self.timer.stop()
-        self.end_tour()
         self.nav_bar.setEnabled(False)
-        self.nav_input.clear()
-        self.card.blockSignals(True)
-        self.card.close_card()
-        self.card.blockSignals(False)
-        for b in (self.xray_button, self.labels_button):
-            b.blockSignals(True)
-            b.setChecked(False)
-            b.blockSignals(False)
-        self.system_box.blockSignals(True)
-        self.system_box.setCurrentIndex(0)
-        self.system_box.blockSignals(False)
+        self._reset_view_controls()
         if self.session is not None:
             self.session.stop()
             self.session = None
@@ -630,7 +715,7 @@ class PlantTab(QWidget):
         fps = (
             f"{stats.fps_p50:.0f} fps (p95 {stats.p95_ms:.1f} ms)" if stats and stats.frames else ""
         )
-        self.status.setText(f"{info.mode} · {info.renderer} · {fps}")
+        self.status.setText(f"{info.mode} · {info.renderer} · {self.view3d.quality.name} · {fps}")
 
     # -- Qt events ----------------------------------------------------------------------------
     def showEvent(self, event: QShowEvent) -> None:

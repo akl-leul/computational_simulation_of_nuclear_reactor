@@ -48,6 +48,7 @@ from radtherm.interface.viewer_3d import Viewer3D
 from radtherm.interface.workers import RunController, RunState
 from radtherm.services.errors import ErrorReport, describe, report_for_message
 from radtherm.services.export_service import ExportService
+from radtherm.services.plant_service import PLANT_DISCLAIMER
 from radtherm.services.presets import PresetService
 from radtherm.services.simulation_service import Mode
 from radtherm.services.types import RadthermCase, RadthermError, Result, TransientResult
@@ -113,8 +114,9 @@ class AboutDialog(QDialog):
         self.text = (
             f"<h2>RADTHERM {__version__}</h2>"
             "<p>Thermal-hydraulics of a simplified PWR fuel channel: fuel, gap, cladding and a "
-            "1D single-phase coolant subchannel.</p>"
-            f"{run}<p><b>{DISCLAIMER}</b></p><p>{NOT_CFD}</p>"
+            "1D single-phase coolant subchannel, and (v2.0) a generic simplified power plant "
+            "around it.</p>"
+            f"{run}<p><b>{DISCLAIMER}</b></p><p><b>{PLANT_DISCLAIMER}</b></p><p>{NOT_CFD}</p>"
             f"<p>Team:</p><ul>{team}</ul><p>{AFFILIATION}</p>"
         )
         label = QLabel(self.text)
@@ -178,7 +180,7 @@ class MainWindow(QMainWindow):
         self.viewer = Viewer3D(self.time_cursor)
         self.flow = FlowTab(self.time_cursor)
         self.data = DataTab(self.time_cursor)
-        self.plant = PlantTab()
+        self.plant = PlantTab(settings=self.settings)
         for widget, title in (
             (self.summary, TAB_SUMMARY),
             (self.plots, TAB_PLOTS),
