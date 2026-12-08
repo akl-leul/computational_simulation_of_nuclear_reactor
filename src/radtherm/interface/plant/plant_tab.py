@@ -127,6 +127,7 @@ ZONE_TITLES = {
 EMBED_ENV = "RADTHERM_PLANT_EMBED"
 """Set to 1 to try the embedded native window first (mirror is the default)."""
 MIRROR_RESIZE_MS = 120
+_MS_PER_S = 1000.0
 """The off-screen buffer follows the view's size this long after the last resize."""
 
 
@@ -235,10 +236,8 @@ class PlantTab(QWidget):
         self.nav_input = NavInputCollector(self)
         self.mirror = self._make_view_label()
         self.full_mirror: QLabel | None = None  # the full-screen window's own picture
-        self._mirror_resize = QTimer(self)
-        self._mirror_resize.setSingleShot(True)
-        self._mirror_resize.setInterval(MIRROR_RESIZE_MS)
-        self._mirror_resize.timeout.connect(self._follow_mirror_size)
+        # when the buffer first stopped matching the view (perf_counter s), for the debounce
+        self._size_stale_since: float | None = None
 
         self.mode_box = QComboBox()
         for m in NAV_MODES:
@@ -477,12 +476,29 @@ class PlantTab(QWidget):
         if self.mode == "mirror" and self.view3d.is_open:
             self.view3d.resize(self._mirror_size())
 
+    def _check_mirror_size(self) -> None:
+        """Resize the buffer once it has not matched the visible label for MIRROR_RESIZE_MS.
+
+        Checked every frame (a debounce, so dragging a window edge does not rebuild the buffer
+        on every step). A separate QTimer is not used: on Windows a coarse timer is delivered
+        as WM_TIMER, which is only generated when the message queue is empty, and a busy frame
+        timer can starve it, so the buffer never followed the window.
+        """
+        info = self.view3d.info
+        if info is None or info.size == self._mirror_size():
+            self._size_stale_since = None
+            return
+        now = time.perf_counter()
+        if self._size_stale_since is None:
+            self._size_stale_since = now
+        elif (now - self._size_stale_since) * _MS_PER_S >= MIRROR_RESIZE_MS:
+            self._size_stale_since = None
+            self._follow_mirror_size()
+
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
-        """Resize the off-screen buffer (debounced) when the mirror view changes size."""
+        """Leave full screen when its window is closed (the frame loop follows the size)."""
         if watched is self.full_window and event.type() == QEvent.Type.Close:
             QTimer.singleShot(0, self._leave_full_screen)
-        if watched is self.view_label and event.type() == QEvent.Type.Resize:
-            self._mirror_resize.start()
         return False
 
     @staticmethod
@@ -629,6 +645,7 @@ class PlantTab(QWidget):
             self.view3d.step()
             if self.mode == "mirror":
                 self._mirror_frame()
+                self._check_mirror_size()
         except RadthermError as exc:
             self.timer.stop()
             self.failure = str(exc)

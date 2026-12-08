@@ -352,10 +352,17 @@ def test_full_screen_shows_the_frames_in_its_own_window(
         lambda: full.pixmap() is not None and not full.pixmap().isNull(), timeout=FRAME_TIMEOUT_MS
     )
     view = tab.view3d
-    qtbot.waitUntil(
-        lambda: view.info is not None and view.info.size == tab._mirror_size(),
-        timeout=FRAME_TIMEOUT_MS,
-    )
+
+    def buffer_follows_the_label() -> None:
+        assert view.info is not None, f"view closed: {tab.failure}"
+        assert view.info.size == tab._mirror_size(), (
+            f"buffer {view.info.size}, wanted {tab._mirror_size()} for label {full.size()}"
+            f" at dpr {full.devicePixelRatioF()}, quality {view.quality.name};"
+            f" frames running {tab.timer.isActive()}, tab visible {tab.isVisible()},"
+            f" full={tab.is_full_screen}, mode {tab.mode}"
+        )
+
+    qtbot.waitUntil(buffer_follows_the_label, timeout=FRAME_TIMEOUT_MS)
     tab.set_full_screen(False)  # what Esc / F11 / the Exit button do
     assert not tab.is_full_screen and not tab.full_button.isChecked()
     assert tab.view_label is tab.mirror and not tab.full_window.isVisible()
