@@ -73,10 +73,14 @@ def working_set_bytes() -> int:
 
         c = Counters()
         c.cb = ctypes.sizeof(Counters)
-        handle = ctypes.windll.kernel32.GetCurrentProcess()  # type: ignore[attr-defined]
-        ctypes.windll.psapi.GetProcessMemoryInfo(  # type: ignore[attr-defined]
-            handle, ctypes.byref(c), c.cb
-        )
+        kernel32 = ctypes.windll.kernel32  # type: ignore[attr-defined]
+        psapi = ctypes.windll.psapi  # type: ignore[attr-defined]
+        # a HANDLE is pointer-sized: undeclared, ctypes would pass it as a 32-bit int
+        kernel32.GetCurrentProcess.restype = ctypes.c_void_p
+        psapi.GetProcessMemoryInfo.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_ulong]
+        psapi.GetProcessMemoryInfo.restype = ctypes.c_int
+        if not psapi.GetProcessMemoryInfo(kernel32.GetCurrentProcess(), ctypes.byref(c), c.cb):
+            raise OSError(ctypes.get_last_error(), "GetProcessMemoryInfo failed")
         return int(c.WorkingSetSize)
     import resource
 
@@ -96,6 +100,8 @@ def frame_times(view: PlantView3D, frames: int) -> tuple[float, float]:
 
 
 def main() -> int:
+    if hasattr(sys.stdout, "reconfigure"):  # a cp1252 console cannot print "≥"
+        sys.stdout.reconfigure(errors="replace")
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--size", default="1920x1080")
     parser.add_argument("--frames", type=int, default=150)
