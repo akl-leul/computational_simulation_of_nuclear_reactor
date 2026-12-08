@@ -39,3 +39,6 @@ results/
 
 # Logs
 *.log
+
+# Plant 3D assets are generated from code (tools/assets/build_assets.py), never committed
+assets/plant/generated/
