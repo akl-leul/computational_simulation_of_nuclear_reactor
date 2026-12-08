@@ -11,8 +11,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M4 Control, protection, scenarios, CLI | ✅ checkpoint passed |
 | M5 Assets as code | ✅ checkpoint passed |
 | M6 3D world and live mapping | ✅ checkpoint passed |
-| M7 Navigation and hand-off | 🔄 |
-| M8 Interaction | ⏳ |
+| M7 Navigation and hand-off | ✅ checkpoint passed |
+| M8 Interaction | 🔄 |
 | M9 Control room, console, tour | ⏳ |
 | M10 Hardening, packaging, docs | ⏳ |
 
@@ -211,3 +211,32 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   - The GPU test of the M1 spike scene (1000 rods) was replaced by PlantWorld checks; this is a planned replacement, not a weakened test.
   - Tests now send the asset cache to a temp folder.
 - **Checks:** 1134 passed, 1 skipped (CoolProp not installed) in 12 min; coverage 97 % overall, core 100 %, `plant/` 99.6 %, new `plant3d` modules 99–100 %; ruff and mypy clean.
+
+### M7 — Navigation and hand-off (2026-12-08)
+
+- **Delivered:**
+  - `plant3d/navigation.py` (pure, no Panda3D):
+    - orbit, fly and walk;
+    - a walk capsule (0.3 m radius, 1.8 m tall) with collision against boxes, cylinders and the containment ring wall, sliding along walls, 0.45 m steps and stairs, jump, crouch, run, zone bounds, and a clamp on stalled frames;
+    - smooth transitions;
+    - five zoom levels with breadcrumbs and Up one level.
+  - `layout.walk_world(zone)`: colliders taken from the same named sizes the meshes use (new `assetlib` constants). Also 8 teleports, 3 of them on foot.
+  - `plant3d/panda_input.py`: input polling for the embedded or separate Panda window. In mirror mode Qt collects the input (`interface/plant/nav_input.py`).
+  - The tab gets a navigation bar (mode, Teleport menu, breadcrumbs, Up / Backspace, Enter fuel rod) and a clickable minimap.
+- **Hand-off:**
+  - `interface/plant/handoff.py` puts the hot-rod adapter's own result object (steady, then the latest chunk) on the window's time cursor. The 3D View and Ride the Flow therefore show exactly that hot channel; the runtime hands the result and its status over together, under one lock.
+  - The banner offers Ride the Flow and Back to plant. Back restores the previous result and the plant camera (zone, pose, mode) exactly.
+- **Checkpoint:**
+  - Every rule above is unit-tested.
+  - Every teleport renders (`artifacts/plant/m7/`).
+  - The GUI round trip passes: enter, ride, back, camera restored.
+- **Deviations:**
+  - Walk colliders are footprints, not meshes: pipes overhead and handrails are not obstacles, and buildings are not enterable (the turbine-hall zone hides the hall instead).
+  - Stairs are tested with box steps; the walkway asset has no collider yet.
+  - "Enter fuel rod" is offered from the vessel and assembly levels and shows the plant's single hot rod, not the clicked rod (picking arrives in M8).
+- **Known visual nits (for M10):** dark blotches remain on the concrete pedestal and the blue paint in close-ups.
+- **Checks:** 1170 passed, 1 skipped (CoolProp not installed) in 23 min; ruff and mypy clean.
+  - Coverage is 96 % overall, core 99 %, `plant/` 99 %. Three M8 files that were written while the suite ran are left out; the raw total with them is 93 %.
+  - `plant3d/panda_input.py` (0 %) runs only with an on-screen Panda window, so the off-screen tests cannot reach it.
+  - `navigation.py` is at 96 %.
+

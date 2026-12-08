@@ -151,6 +151,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   manifest, turntable gallery) done; every asset loads and is within its triangle budget.
 - 2026-12-08 — Plant add-on M6 (3D world, live state mapping, 5 zones, procedural PBR textures,
   generated sky/IBL and haze; the plant tab now runs the plant) done.
+- 2026-12-08 — Plant add-on M7 (orbit/fly/walk navigation with capsule collision, teleports,
+  minimap, breadcrumbs, Enter fuel rod → 3D View / Ride the Flow and Back to plant) done.
 
 ## Phase reports
 
