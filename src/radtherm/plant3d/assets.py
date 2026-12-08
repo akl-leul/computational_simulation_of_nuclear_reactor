@@ -37,6 +37,7 @@ __all__ = [
     "AssetEntry",
     "AssetManifest",
     "BuiltAsset",
+    "bam_path",
     "build_assets",
     "default_asset_dir",
     "ensure_assets",
@@ -260,6 +261,35 @@ def glb_lod_triangles(path: Path) -> list[int]:
     return out
 
 
+def bam_path(glb: Path) -> Path:
+    """The Panda3D model cache of a ``.glb`` (same folder, ``.bam`` suffix)."""
+    return glb.with_suffix(".bam")
+
+
+def _load_cached(loader: Any, path: Path) -> Any:
+    """Load ``path`` from its ``.bam`` cache, or convert the ``.glb`` and write the cache.
+
+    The glTF converter computes tangents in Python (about 0.1 s per asset); a ``.bam`` file is
+    Panda3D's own format and loads in milliseconds. The cache is used only while it is newer than
+    its ``.glb`` (a rebuilt asset invalidates it). Texture paths in it are stored relative to the
+    folder (Panda3D's default ``bam-texture-mode``). Failing to write it is not an error.
+    """
+    from panda3d.core import Filename
+
+    bam = bam_path(path)
+    if bam.is_file() and bam.stat().st_mtime >= path.stat().st_mtime:
+        model = loader.loadModel(Filename.fromOsSpecific(str(bam)), noCache=True)
+        if model is not None and not model.isEmpty():
+            return model
+        _log.warning("model cache %s is unreadable; converting %s again", bam.name, path.name)
+    model = loader.loadModel(Filename.fromOsSpecific(str(path)), noCache=True)
+    if model is None or model.isEmpty():
+        raise ExportError(f"Panda3D could not load {path}")
+    if not model.writeBamFile(Filename.fromOsSpecific(str(bam))):
+        _log.warning("could not write the model cache %s", bam)
+    return model
+
+
 def load_asset(loader: Any, path: Path, entry: AssetEntry) -> Any:
     """Load a ``.glb`` and return a NodePath holding a ``LODNode`` (Panda3D).
 
@@ -268,11 +298,9 @@ def load_asset(loader: Any, path: Path, entry: AssetEntry) -> Any:
     Raises:
         ExportError: If Panda3D cannot load the file or it lacks the LOD groups.
     """
-    from panda3d.core import Filename, LODNode, NodePath, SamplerState
+    from panda3d.core import LODNode, NodePath, SamplerState
 
-    model = loader.loadModel(Filename.fromOsSpecific(str(path)), noCache=True)
-    if model is None or model.isEmpty():
-        raise ExportError(f"Panda3D could not load {path}")
+    model = _load_cached(loader, path)
     lod = LODNode(f"{entry.id}_lod")
     holder = NodePath(lod)
     near = 0.0

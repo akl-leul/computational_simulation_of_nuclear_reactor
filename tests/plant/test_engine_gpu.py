@@ -111,8 +111,9 @@ def test_reopen_and_errors(require_panda: None, plant_work_dir: Path, tmp_path: 
     # opening again replaces the previous target
     v.open("offscreen", (64, 48), pbr=False, work_dir=plant_work_dir)
     v.open("offscreen", (80, 60), pbr=False, work_dir=plant_work_dir)
-    v.resize((100, 100))  # ignored off-screen
     assert v.info is not None and v.info.size == (80, 60) and not v.info.shadows
+    v.resize((100, 100))  # M10: an off-screen buffer is resized in place (the Qt mirror)
+    assert v.info.size == (100, 100) and v.frame_rgb().shape == (100, 100, 3)
     assert not engine.set_environment(None), "no env map without the PBR pipeline"
     v.close()
     assert not v.is_open
@@ -278,3 +279,62 @@ def test_other_open_failures_are_not_retried(
     monkeypatch.setattr(engine, "open", refuse)
     with pytest.raises(PlantRuntimeError, match="refused"):
         PlantView3D().open("offscreen", SIZE, work_dir=plant_work_dir)
+
+
+# ------------------------------------------------------------- mirror fast path (M10)
+def test_offscreen_buffer_resizes_in_place_and_ram_frame_matches(
+    view: PlantView3D, plant_work_dir: Path
+) -> None:
+    engine = view._engine
+    assert engine is not None
+    world = view.world
+    _frame(view)
+    frame = view.frame_bgra()
+    assert frame is not None
+    data, w, h = frame
+    assert (w, h) == SIZE and len(data) == w * h * 4
+    bgra = np.frombuffer(data, dtype=np.uint8).reshape(h, w, 4)
+    rgb = view.frame_rgb()
+    # same image: BGRA rows bottom-first vs RGB rows top-first
+    np.testing.assert_allclose(np.flipud(bgra[:, :, 2::-1]), rgb, atol=2)
+    view.resize((400, 120))
+    assert view.world is world, "the world is kept"
+    assert view.info is not None and view.info.size == (400, 120)
+    assert engine.base.camLens.getAspectRatio() == pytest.approx(400 / 120)
+    frame = _frame(view)
+    assert frame.shape == (120, 400, 3) and frame.std() > MIN_FRAME_STD
+    frame = view.frame_bgra()
+    assert frame is not None and frame[1:] == (400, 120)
+    view.resize((400, 120))  # same size: nothing to do
+    assert view.info.size == (400, 120)
+    view.close()
+    view.open("offscreen", SIZE, work_dir=plant_work_dir)  # a new buffer gets its own aspect
+    assert engine.base.camLens.getAspectRatio() == pytest.approx(SIZE[0] / SIZE[1])
+
+
+def test_model_cache_is_written_and_reused(require_panda: None, plant_work_dir: Path) -> None:
+    import os
+
+    from radtherm.plant3d.assets import bam_path, ensure_assets, load_asset, load_manifest
+    from radtherm.plant3d.engine import get_engine
+
+    folder = ensure_assets(plant_work_dir / "assets")
+    entry = load_manifest().asset[0]
+    glb = folder / f"{entry.id}.glb"
+    bam = bam_path(glb)
+    bam.unlink(missing_ok=True)
+    loader = get_engine().base.loader
+    first = load_asset(loader, glb, entry)
+    assert bam.is_file()
+    second = load_asset(loader, glb, entry)  # from the cache
+    assert second.node().getNumChildren() == first.node().getNumChildren()
+    assert len(second.findAllTextures()) == len(first.findAllTextures())
+    assert tuple(second.getTightBounds()[1]) == pytest.approx(
+        tuple(first.getTightBounds()[1]), abs=1e-4
+    )
+    # a rebuilt .glb (newer) invalidates the cache
+    old = bam.stat().st_mtime - 100.0
+    os.utime(bam, (old, old))
+    os.utime(glb, (old + 50.0, old + 50.0))
+    load_asset(loader, glb, entry)
+    assert bam.stat().st_mtime > glb.stat().st_mtime, "the stale cache was rewritten"

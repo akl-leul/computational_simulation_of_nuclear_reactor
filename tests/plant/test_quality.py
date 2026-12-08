@@ -20,6 +20,7 @@ def test_presets_are_ordered_low_to_high() -> None:
     assert low.lod_scale < medium.lod_scale < high.lod_scale
     assert not low.shadows and medium.shadows and high.shadows
     assert low.frame_interval_ms > medium.frame_interval_ms == high.frame_interval_ms
+    assert 0.0 < low.render_scale < medium.render_scale < high.render_scale == 1.0
 
 
 @pytest.mark.parametrize(

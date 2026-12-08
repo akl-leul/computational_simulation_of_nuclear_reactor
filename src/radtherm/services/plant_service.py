@@ -63,6 +63,7 @@ __all__ = [
     "NAV_MODES",
     "PLANT_DISCLAIMER",
     "QUALITY_NAMES",
+    "QUALITY_PRESETS",
     "SYSTEMS",
     "ZONES",
     "Callout",
@@ -887,6 +888,20 @@ class PlantView3D:
         if not self.is_open or self._engine is None:
             raise PlantRuntimeError("the 3D plant view is not open")
         return self._engine.frame_rgb()
+
+    def frame_bgra(self) -> tuple[memoryview, int, int] | None:
+        """The last frame as raw BGRA rows (bottom row first) and its size: the Qt mirror's path.
+
+        Returns:
+            None while no frame is in RAM yet (the mirror keeps its previous image).
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+            ExportError: If the view is not off-screen.
+        """
+        if not self.is_open or self._engine is None:
+            raise PlantRuntimeError("the 3D plant view is not open")
+        return self._engine.frame_bgra()
 
     def screenshot(self, path: Path) -> Path:
         """Save the last frame (PNG / JPG by suffix).

@@ -48,15 +48,17 @@ class QualityPreset:
     """Multiplies every LOD switch distance (< 1: coarser levels sooner)."""
     frame_interval_ms: int
     """Qt timer interval between frames (16 ms ≈ 60 fps, 33 ms ≈ 30 fps)."""
+    render_scale: float
+    """Rendered pixels per physical screen pixel of the view (Qt scales the image up)."""
 
 
 QUALITY_PRESETS: dict[QualityName, QualityPreset] = {
     "low": QualityPreset("low", pbr=True, shadows=False, msaa=0, lod_scale=0.5,
-                         frame_interval_ms=33),
+                         frame_interval_ms=33, render_scale=0.5),
     "medium": QualityPreset("medium", pbr=True, shadows=True, msaa=2, lod_scale=1.0,
-                            frame_interval_ms=16),
+                            frame_interval_ms=16, render_scale=0.75),
     "high": QualityPreset("high", pbr=True, shadows=True, msaa=4, lod_scale=1.5,
-                          frame_interval_ms=16),
+                          frame_interval_ms=16, render_scale=1.0),
 }  # fmt: skip
 
 _SOFTWARE = ("llvmpipe", "softpipe", "swiftshader", "gdi generic", "basic render", "software")
