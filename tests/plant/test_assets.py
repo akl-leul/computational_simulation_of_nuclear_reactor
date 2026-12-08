@@ -37,7 +37,7 @@ def built(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
 
 def test_manifest_covers_every_generator() -> None:
     assert sorted(IDS) == sorted(GENERATORS)
-    assert len(IDS) == 23
+    assert len(IDS) == 28
 
 
 @pytest.mark.parametrize("asset_id", IDS)

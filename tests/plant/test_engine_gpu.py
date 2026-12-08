@@ -1,4 +1,8 @@
-"""The Panda3D engine and the M1 spike scene, off-screen (``gpu`` marker)."""
+"""The Panda3D engine and the plant world, off-screen (``gpu`` marker).
+
+M6 replaced the M1 spike scene (1000 instanced rods, ``spike_site.glb``) with the generated plant
+world; these tests now check that world, its zones and the PBR environment.
+"""
 
 from __future__ import annotations
 
@@ -7,46 +11,87 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from radtherm.services.plant_service import PlantView3D
+from radtherm.plant.state import PlantState
+from radtherm.services.plant_service import ZONES, PlantView3D
 from radtherm.utils.exceptions import ExportError, PlantRuntimeError
 
 pytestmark = pytest.mark.gpu
 
 SIZE = (320, 200)
+ASSEMBLIES = 193
+MIN_FRAME_STD = 5.0
+FRAMES = 5
 
 
 @pytest.fixture
-def view(require_panda: None, tmp_path: Path) -> PlantView3D:
+def view(require_panda: None, plant_work_dir: Path) -> PlantView3D:
     v = PlantView3D()
-    v.open("offscreen", SIZE, work_dir=tmp_path)
+    v.open("offscreen", SIZE, work_dir=plant_work_dir)
     yield v  # type: ignore[misc]
     v.close()
 
 
-def test_spike_scene_renders_with_pbr_and_shadows(view: PlantView3D, tmp_path: Path) -> None:
-    assert view.instances == 1000
+def _frame(view: PlantView3D) -> np.ndarray:
+    for _ in range(FRAMES):
+        view.step()
+    return view.frame_rgb()
+
+
+def test_plant_world_renders_with_pbr_and_shadows(view: PlantView3D, tmp_path: Path) -> None:
+    assert view.world is not None
+    assert view.world.counts["fuel_assembly"] == ASSEMBLIES
+    assert view.instances == sum(view.world.counts.values())
     info = view.info
     assert info is not None and info.mode == "offscreen" and info.pbr and info.shadows
     assert info.size == SIZE
-    for _ in range(5):
-        view.step()
-    frame = view.frame_rgb()
+    frame = _frame(view)
     assert frame.shape == (SIZE[1], SIZE[0], 3) and frame.dtype == np.uint8
-    assert frame.std() > 5.0, "the frame is not a flat colour"
+    assert frame.std() > MIN_FRAME_STD, "the frame is not a flat colour"
     # sky at the top, ground lower down: the scene, not just the clear colour
     assert not np.allclose(frame[2].mean(axis=0), frame[-3].mean(axis=0), atol=10)
     png = view.screenshot(tmp_path / "shot.png")
     assert png.stat().st_size > 1000
     stats = view.stats()
-    assert stats is not None and stats.frames == 4 and stats.p50_ms > 0.0
+    assert stats is not None and stats.frames == FRAMES - 1 and stats.p50_ms > 0.0
 
 
-def test_glb_scene_was_written(view: PlantView3D, tmp_path: Path) -> None:
-    assert (tmp_path / "spike_site.glb").is_file()
-    assert (tmp_path / "rod.glb").is_file()
+def test_environment_is_applied(view: PlantView3D) -> None:
+    engine = view._engine
+    assert engine is not None and engine.pipeline is not None
+    pipe = engine.pipeline
+    assert pipe.use_normal_maps and pipe.use_occlusion_maps and pipe.enable_fog
+    assert pipe.env_map is not None and bool(pipe.env_map)
+    assert view.world is not None and not view.world.root.find("**/skybox").isEmpty()
 
 
-def test_reopen_and_errors(require_panda: None, tmp_path: Path) -> None:
+def test_every_zone_renders_a_different_view(view: PlantView3D, plant_state: PlantState) -> None:
+    frames = {}
+    for zone in ZONES:
+        view.set_zone(zone)
+        view.update(plant_state)
+        frames[zone] = _frame(view).astype(np.float64)
+        assert frames[zone].std() > MIN_FRAME_STD, zone
+    zones = list(frames)
+    for i, a in enumerate(zones):
+        for b in zones[i + 1 :]:
+            assert np.abs(frames[a] - frames[b]).mean() > 2.0, (a, b)
+
+
+def test_update_needs_an_open_view(plant_state: PlantState) -> None:
+    v = PlantView3D()
+    with pytest.raises(PlantRuntimeError, match="not open"):
+        v.update(plant_state)
+    with pytest.raises(PlantRuntimeError, match="not open"):
+        v.set_zone("site")
+
+
+def test_assets_are_generated_in_the_work_dir(view: PlantView3D, plant_work_dir: Path) -> None:
+    assets = plant_work_dir / "assets"
+    assert (assets / "containment.glb").is_file()
+    assert (assets / "textures" / "concrete_basecolor.png").is_file()
+
+
+def test_reopen_and_errors(require_panda: None, plant_work_dir: Path, tmp_path: Path) -> None:
     from radtherm.plant3d.engine import get_engine
 
     engine = get_engine()
@@ -58,16 +103,17 @@ def test_reopen_and_errors(require_panda: None, tmp_path: Path) -> None:
         v.screenshot(tmp_path / "x.png")
     assert v.stats() is None and v.info is None
     v.step()  # no-op while closed
-    v.open("offscreen", (64, 48), pbr=False, work_dir=tmp_path)
+    v.open("offscreen", (64, 48), pbr=False, work_dir=plant_work_dir)
     with pytest.raises(PlantRuntimeError, match="already has a window"):
         engine.open("offscreen", (64, 48))
     with pytest.raises(PlantRuntimeError, match="handle"):
         v.close() or engine.open("embedded", (64, 48))
     # opening again replaces the previous target
-    v.open("offscreen", (64, 48), pbr=False, work_dir=tmp_path)
-    v.open("offscreen", (80, 60), pbr=False, work_dir=tmp_path)
+    v.open("offscreen", (64, 48), pbr=False, work_dir=plant_work_dir)
+    v.open("offscreen", (80, 60), pbr=False, work_dir=plant_work_dir)
     v.resize((100, 100))  # ignored off-screen
     assert v.info is not None and v.info.size == (80, 60) and not v.info.shadows
+    assert not engine.set_environment(None), "no env map without the PBR pipeline"
     v.close()
     assert not v.is_open
     with pytest.raises(ExportError):

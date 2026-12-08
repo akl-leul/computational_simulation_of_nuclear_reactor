@@ -301,3 +301,70 @@ def test_lod_glb_errors(tmp_path: Path) -> None:
         write_lod_glb([], tmp_path / "a.glb")
     with pytest.raises(ExportError, match="every level"):
         write_lod_glb([[MeshNode("a", box((1, 1, 1)), Material("m"))], []], tmp_path / "a.glb")
+
+
+# --------------------------------------------------------------------------- UVs and textures
+from radtherm.plant3d.meshgen import (  # noqa: E402
+    TEXTURE_FOLDER,
+    TEXTURE_KINDS,
+    box_uvs,
+)
+
+
+def test_box_uvs_project_on_the_facing_plane() -> None:
+    pos = np.array([[1.0, 2.0, 3.0], [1.0, 2.0, 3.0], [1.0, 2.0, 3.0]])
+    nrm = np.array([[1.0, 0.0, 0.0], [0.0, -1.0, 0.0], [0.0, 0.0, 1.0]])
+    uv = box_uvs(pos, nrm)
+    assert uv.tolist() == [[2.0, 3.0], [1.0, 3.0], [1.0, 2.0]]
+
+
+def test_lathe_uvs_are_metres_along_the_surface() -> None:
+    r, h = 2.0, 5.0
+    m = lathe([(r, 0.0), (r, h)], 32)
+    assert m.uvs is not None and m.uvs.shape == (len(m.positions), 2)
+    assert m.uvs[:, 0].max() == pytest.approx(2.0 * math.pi * r)  # u: arc around the axis
+    assert m.uvs[:, 1].max() - m.uvs[:, 1].min() == pytest.approx(h)  # v: along the profile
+
+
+def test_tube_uvs_follow_the_path() -> None:
+    m = tube([(0.0, 0.0, 0.0), (0.0, 0.0, 4.0), (3.0, 0.0, 4.0)], 0.5, 12)
+    assert m.uvs is not None
+    assert m.uvs[:, 1].max() == pytest.approx(7.0, rel=1e-6)
+
+
+def test_uvs_survive_transforms_and_merge_fills_missing_ones() -> None:
+    textured = cylinder(1.0, 2.0, 16, capped=False)
+    plain = Mesh(textured.positions, textured.normals, textured.indices)
+    assert plain.uvs is None
+    moved = textured.translated((5.0, 0.0, 0.0))
+    assert moved.uvs is not None and np.array_equal(moved.uvs, textured.uvs)
+    merged = merge([textured, plain])
+    assert merged.uvs is not None and len(merged.uvs) == len(merged.positions)
+    assert np.array_equal(
+        merged.uvs[len(textured.positions) :], box_uvs(plain.positions, plain.normals)
+    )
+    with pytest.raises(ValueError, match="uvs"):
+        Mesh(textured.positions, textured.normals, textured.indices, np.zeros((3, 2)))
+
+
+def test_textured_material_writes_maps_and_texcoords(tmp_path: Path) -> None:
+    mat = Material("rusty", (0.5, 0.4, 0.3, 1.0), 0.7, 0.6, texture="mottled", tile_m=2.0)
+    node = MeshNode("pipe", cylinder(1.0, 2.0, 16), mat)
+    path = write_glb([node], tmp_path / "t.glb")
+    doc = read_glb_json(path)
+    (material,) = doc["materials"]  # type: ignore[misc]
+    pbr = material["pbrMetallicRoughness"]
+    assert pbr["baseColorFactor"] == [1.0, 1.0, 1.0, 1.0]
+    assert pbr["metallicFactor"] == 1.0 and pbr["roughnessFactor"] == 1.0
+    assert "normalTexture" in material and "occlusionTexture" in material
+    uris = sorted(img["uri"] for img in doc["images"])  # type: ignore[attr-defined]
+    assert uris == sorted(f"{TEXTURE_FOLDER}/rusty_{k}.png" for k in TEXTURE_KINDS)
+    prim = doc["meshes"][0]["primitives"][0]  # type: ignore[index]
+    assert "TEXCOORD_0" in prim["attributes"]
+
+
+def test_untextured_material_keeps_its_factors() -> None:
+    mat = Material("glass", (0.6, 0.7, 0.8, 0.3), 0.0, 0.05)
+    out = mat.to_gltf()
+    assert out["pbrMetallicRoughness"]["baseColorFactor"] == [0.6, 0.7, 0.8, 0.3]  # type: ignore[index]
+    assert out["alphaMode"] == "BLEND" and "normalTexture" not in out

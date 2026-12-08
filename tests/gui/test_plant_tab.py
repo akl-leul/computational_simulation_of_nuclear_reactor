@@ -43,7 +43,12 @@ def test_tab_starts_in_mirror_mode_and_shows_frames(
         lambda: tab.mirror.pixmap() is not None and not tab.mirror.pixmap().isNull(),
         timeout=FRAME_TIMEOUT_MS,
     )
-    assert tab.view3d.instances == 1000
+    assert tab.view3d.world is not None and tab.view3d.world.counts["fuel_assembly"] == 193
+    assert tab.session is not None and tab.session.running
+    qtbot.waitUntil(
+        lambda: tab.view3d.visual is not None and tab.view3d.visual.time_s > 0.0,
+        timeout=FRAME_TIMEOUT_MS,
+    )  # the running plant drives the view
     qtbot.waitUntil(
         lambda: tab._frames >= plant_tab.STATS_INTERVAL_FRAMES, timeout=FRAME_TIMEOUT_MS
     )
@@ -53,7 +58,7 @@ def test_tab_starts_in_mirror_mode_and_shows_frames(
     window.results.setCurrentWidget(tab)
     assert tab.timer.isActive()
     tab.stop()
-    assert tab.mode is None and not tab.view3d.is_open
+    assert tab.mode is None and not tab.view3d.is_open and tab.session is None
 
 
 def test_tab_without_panda_explains(qtbot: QtBot, monkeypatch: pytest.MonkeyPatch) -> None:
