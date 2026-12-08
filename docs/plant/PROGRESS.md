@@ -14,7 +14,7 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M7 Navigation and hand-off | ✅ checkpoint passed |
 | M8 Interaction | ✅ checkpoint passed |
 | M9 Control room, console, tour | ✅ checkpoint passed |
-| M10 Hardening, packaging, docs | 🔄 |
+| M10 Hardening, packaging, docs | 🔎 ready for review (awaiting APPROVED) |
 
 ## Notes
 
@@ -299,10 +299,24 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
     - The desktop default is now the mirror: off-screen rendering, frames copied to RAM by the driver (`RTMCopyRam`, BGRA straight into a `QImage`). The buffer is resized in place with the layout and rendered at the preset's render scale.
     - Embedded is opt-in (`RADTHERM_PLANT_EMBED=1`).
   - Converted models are cached as `.bam` files next to their `.glb` (the glTF loader computed tangents in Python). The plant tab now opens in 0.8 s instead of 2.9 s, with warm assets, off-screen.
-  - The console, alarms and scenario pages scroll, and the 3D view gets 62 % of the height when the control room opens.
+  - The console, alarms, scenario and trends pages scroll, and the 3D view gets 62 % of the height when the control room opens.
+- **User feedback, second round (garbled / frozen 3D view, no full screen, Ctrl+C traceback):**
+  - Mirror frames were built as ARGB32 from a frame whose alpha is 0, so the label showed stale paint. They are now `Format_RGB32`.
+  - The real cause of the freeze was found in the user's terminal: `GL error 0x502` until Panda3D printed "Deactivating wglGraphicsStateGuardian". The v1 VTK views share OpenGL on the GUI thread, and Panda3D's per-frame message pump ran their paints inside its frame (reproduced with the real main window; gone with the VTK views static).
+    - Panda3D now runs with `threading-model /Draw`. Each frame is followed by `syncFrame()`, so a frame read back is the frame just stepped.
+    - Old cameras are dropped on close, because under the pipeline ShowBase cannot match them to the closed window (otherwise simplepbr found no display region on reopen).
+    - A new off-screen buffer sets its own lens aspect. The stale aspect explained the cutaway test that failed only after the resize test.
+  - **Full screen:** a top-level window with the disclaimer, an exit button, Esc / F11 and close, and its own label for the same off-screen frames. The tab's widgets are not moved: the native 3D host makes them native windows, which Windows did not repaint in another top-level window.
+  - The buffer-resize debounce ran on a coarse `QTimer`. On Windows that is a `WM_TIMER`, which a busy frame timer can starve, so the buffer never followed the full-screen window. The debounce now runs in the frame loop on `perf_counter`.
+  - Ctrl+C in the terminal quits the app cleanly (Panda3D raises `KeyboardInterrupt` inside a frame).
+- **Found while measuring:**
+  - The quality LOD scale was inverted: Panda3D's `LODNode.set_lod_scale` multiplies the camera distance, so Low drew the most detail. `World.set_lod_scale` now passes 1/scale. Low in the assembly zone at 1920×1080 went from 10 to 26 fps (p50). A behaviour test checks Low renders the core faster than High.
+  - `plant_perf.py` read 0.00 GB of RAM (an undeclared ctypes HANDLE was truncated); it now reads the working set (0.87 GB peak).
 - **Known issues:**
+  - Low-preset budgets are not met in the assembly zone at full 1920×1080 off-screen (26 fps vs ≥ 30; p95 78.6 ms vs ≤ 50 ms) on the Iris Xe. The other five zones pass. In the app, Low renders at half resolution (render scale 0.5).
+  - Medium and High in the assembly zone run at 7–8 fps at 1920×1080, because they now really draw full-detail rods for the whole core.
   - The concrete and paint "blotches" visual nit is not addressed.
   - No text-to-speech.
-  - The perf script times the CPU side of each frame only.
   - The installer is large (227 MB, 830 MB installed).
+  - Earlier full runs saw single GUI-test timeouts under heavy load. The full-screen one was the starved timer above; another (clicking the vessel) did not recur in later runs.
 

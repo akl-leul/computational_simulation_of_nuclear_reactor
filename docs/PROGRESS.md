@@ -1588,3 +1588,38 @@ Deviations from plan:
 - No installer wizard screenshots (silent install only).
 
 Next phase: after APPROVED, merge and tag `phase-14` and `v1.0.0` locally (no push); then the v2.0 Power Plant add-on on `feature/plant3d` (`docs/plant/PLAN.md`, GO already given).
+
+## Phase v2.0 — Power Plant add-on (M1–M10) — READY FOR REVIEW
+
+Delivered:        The v2.0 Power Plant add-on on `feature/plant3d` (details per milestone in
+                  `docs/plant/PROGRESS.md`): lumped plant model with point kinetics, decay heat
+                  and simplified trips (educational); Panda3D plant world (mirror view by default,
+                  full screen, quality presets, .bam model cache, draw thread); control room,
+                  scenarios, guided tour; docs (`docs/plant/*.md`, generated verification
+                  report); version 2.0.0, PyInstaller bundle and `RADTHERM-Setup-2.0.0.exe`.
+Tests:            1252 passed, 1 skipped (environment-conditional) / 1253; coverage 96 %
+                  (core physics/solver coverage 99 %)
+Lint / types:     ruff ✅  (format ✅)  mypy --strict ✅
+Numerical checks:
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| Plant numerical verification report (`docs/plant/verification_report.md`) | all rows pass | 23 / 23 | ✅ |
+| Scene load, cached assets, worst quality | ≤ 10 s | 2.5 s | ✅ |
+| RAM, plant world + session (peak working set) | ≤ 2 GB | 0.87 GB | ✅ |
+| Physics worker at 10× (CPU per 60 Hz frame) | ≤ 5 ms | 2.23 ms | ✅ |
+| Hot-rod chunk (1 s plant time), median of 3 | ≤ 300 ms | 10 ms | ✅ |
+| fps, Low, 1920×1080, worst zone (assembly), p50 | ≥ 30 | 26 | ❌ |
+| p95 frame, Low, worst zone (assembly) | ≤ 50 ms | 78.6 ms | ❌ |
+| Frozen app self-test incl. plant scenario and 3D view | pass | pass | ✅ |
+| Silent install / installed cold start / uninstall leaves files | exit 0 / — / 0 | 43.0 s / 4.27 s / 0 | ✅ |
+Artifacts:        artifacts/plant/perf.md, artifacts/plant/release/build.md + build.json,
+                  artifacts/plant/m1 … m9, dist/installer/RADTHERM-Setup-2.0.0.exe (not tracked)
+Known issues:     Low budgets above fail in the assembly zone on the Iris Xe at full 1920×1080
+                  (other zones pass; the app renders Low at half resolution); Medium/High run at
+                  7–8 fps there; concrete/paint blotches; no text-to-speech; installer 227 MB
+                  (830 MB installed), not code-signed; embedded 3D view stays opt-in (black on this
+                  desktop); High ≥ 60 fps on a discrete GPU not measurable here.
+Deviations from plan: listed per milestone in `docs/plant/PROGRESS.md`; M10 adds the Panda3D
+                  draw thread, mirror-by-default, the full-screen window and the LOD-scale fix.
+Next phase:       After APPROVED: merge `feature/plant3d` into `main` with `--no-ff`, tag `v2.0.0`
+                  locally (no push).
