@@ -11,6 +11,7 @@ Owner: Leul A. Kassahun.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -29,6 +30,7 @@ from radtherm.plant3d.navigation import (
     breadcrumbs,
     parent_level,
 )
+from radtherm.plant3d.tour import TourTimeline
 from radtherm.utils.exceptions import PlantRuntimeError
 
 if TYPE_CHECKING:
@@ -61,7 +63,9 @@ __all__ = [
     "NavMode",
     "PlantSession",
     "PlantView3D",
+    "Pose",
     "SavedView",
+    "TourTimeline",
     "ViewMode",
     "breadcrumbs",
     "list_plant_scenarios",
@@ -90,6 +94,8 @@ ZONES: tuple[ZoneName, ...] = (
     "control_room",
 )
 """The 3D zones, coarse to fine (the single rod is the PyVista hand-off, M7)."""
+TOUR_FPS = 24
+"""Default frame rate of the tour video."""
 LABEL_W_PX = 150.0
 """Callout label width."""
 LABEL_H_PX = 20.0
@@ -694,6 +700,108 @@ class PlantView3D:
         )
         ix.draw_callouts(shown)
         return len(shown)
+
+    # -- guided tour (M9) -----------------------------------------------------------------------
+    def tour_poses(self, timeline: TourTimeline) -> list[Pose]:
+        """Camera pose of every stop: the zone's own view, or framing the stop's part.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        from radtherm.plant3d.layout import preset_pose
+
+        ix = self._need_interaction()
+        poses = []
+        for stop in timeline.stops:
+            base = preset_pose(stop.zone)  # type: ignore[arg-type]
+            framed = ix.focus_pose(stop.key, base) if stop.key is not None else None
+            poses.append(framed or base)
+        return poses
+
+    def show_tour(self, timeline: TourTimeline, poses: list[Pose], t_s: float) -> str:
+        """Put the camera and caption where the tour is at ``t_s``; returns the caption.
+
+        The caption is filled from the last shown snapshot (see :meth:`update`).
+
+        Raises:
+            PlantRuntimeError: If the view is closed or nothing was shown yet.
+        """
+        from radtherm.plant3d.layout import walk_world
+        from radtherm.plant3d.tour import caption, tour_pose
+
+        ix = self._need_interaction()
+        world, nav = self._need_open()
+        if self.state is None:
+            raise PlantRuntimeError("no plant state shown yet")
+        i, pose = tour_pose(timeline, poses, t_s)
+        stop = timeline.stops[i]
+        if stop.zone != self.zone:
+            zone: ZoneName = stop.zone  # type: ignore[assignment]
+            self._world_zone(world, zone)
+            self.zone = zone
+            nav.world = walk_world(zone)
+        if nav.mode == "walk":
+            nav.mode = "orbit"
+        nav.jump_to(pose)
+        self._show_pose(pose)
+        text = caption(stop, self.state)
+        if text != ix.caption:
+            ix.draw_caption(text)
+        return text
+
+    def end_tour(self) -> None:
+        """Clear the tour caption (no-op when closed)."""
+        if self.interaction is not None:
+            self.interaction.draw_caption("")
+
+    def export_tour(
+        self,
+        path: Path,
+        state_at: Callable[[float], PlantState],
+        *,
+        fps: int = TOUR_FPS,
+        timeline: TourTimeline | None = None,
+        progress: Callable[[int, int], None] | None = None,
+    ) -> int:
+        """Render the guided tour to an MP4 file; returns the number of frames written.
+
+        Args:
+            path: The ``.mp4`` file.
+            state_at: The plant snapshot to show at each tour time (e.g. a fixed snapshot,
+                or a recorded scenario).
+            fps: Frames per second.
+            timeline: The tour (default: the bundled one).
+            progress: Called with (frame, total) after every frame.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+            ExportError: If the video cannot be written.
+        """
+        from radtherm.visualization.recording import Recorder
+
+        self._need_open()
+        tl = timeline or TourTimeline()
+        times = tl.frame_times(fps)
+        saved = self.save_view()
+        frames = 0
+        try:
+            self.update(state_at(0.0))
+            poses = self.tour_poses(tl)
+            with Recorder(path, fps=fps) as rec:
+                for t in times:
+                    self.update(state_at(t))
+                    self.show_tour(tl, poses, t)
+                    self.step()
+                    rec.add_frame(self.frame_rgb())
+                    frames += 1
+                    if progress is not None:
+                        progress(frames, len(times))
+        finally:
+            self.end_tour()
+            if saved is not None and self.is_open:
+                self.restore_view(saved)
+        _log.info("tour video %s: %d frames at %g fps", path, frames, fps)
+        return frames
 
     def callouts(self, keys: list[str], label_w: float, label_h: float) -> list[Callout]:
         """Non-overlapping labels with leader lines for parts, in view pixels.

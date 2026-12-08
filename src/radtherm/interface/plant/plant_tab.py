@@ -22,7 +22,9 @@ from __future__ import annotations
 import logging
 import math
 import time
+from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import (
@@ -38,6 +40,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import (
     QComboBox,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
@@ -58,12 +61,26 @@ from radtherm.services.plant_service import (
     SYSTEMS,
     PlantSession,
     PlantView3D,
+    TourTimeline,
     breadcrumbs,
     minimap_shapes,
     plant3d_availability,
     teleport_names,
 )
 from radtherm.utils.exceptions import RadthermError
+
+if TYPE_CHECKING:
+    from radtherm.services.plant_service import Pose
+
+
+@dataclass
+class TourRun:
+    """A tour being played: its timeline, the stop poses and the tour time."""
+
+    timeline: TourTimeline
+    poses: list[Pose] = field(default_factory=list)
+    t_s: float = 0.0
+
 
 __all__ = ["FRAME_INTERVAL_MS", "PlantTab", "uses_mirror"]
 
@@ -212,6 +229,14 @@ class PlantTab(QWidget):
         for system in SYSTEMS:
             self.system_box.addItem(f"Highlight: {system}", system)
         self.system_box.currentIndexChanged.connect(self._system_changed)
+        self.tour_button = QPushButton("Tour")
+        self.tour_button.setCheckable(True)
+        self.tour_button.setToolTip("A guided tour with captions from the live plant values")
+        self.tour_button.toggled.connect(self._tour_toggled)
+        self.export_tour_button = QPushButton("Export tour video…")
+        self.export_tour_button.clicked.connect(self._export_tour_clicked)
+        nav.addWidget(self.tour_button)
+        nav.addWidget(self.export_tour_button)
         nav.addWidget(self.xray_button)
         nav.addWidget(self.labels_button)
         nav.addWidget(self.system_box)
@@ -240,6 +265,7 @@ class PlantTab(QWidget):
         self.card.closed.connect(self._card_closed)
         self.card.showInMimic.connect(self._show_in_mimic)
         self.control_room: ControlRoomPanel | None = None
+        self.tour: TourRun | None = None
         side.addWidget(self.card)
         side.addStretch(1)
         view.addLayout(side)
@@ -336,6 +362,7 @@ class PlantTab(QWidget):
     def stop(self) -> None:
         """Stop the frames and the plant, and close the 3D view."""
         self.timer.stop()
+        self.end_tour()
         self.nav_bar.setEnabled(False)
         self.nav_input.clear()
         self.card.blockSignals(True)
@@ -369,7 +396,10 @@ class PlantTab(QWidget):
             if self.session is not None:
                 self.view3d.update(self.session.latest())
             inp = self.nav_input.take() if self.mode == "mirror" else None
-            self.view3d.navigate(inp, dt)
+            if self.tour is not None:
+                self._advance_tour(dt)
+            else:
+                self.view3d.navigate(inp, dt)
             self._sync_nav()
             self._pointer()
             if self.labels_button.isChecked():
@@ -392,6 +422,58 @@ class PlantTab(QWidget):
         self._frames += 1
         if self._frames % STATS_INTERVAL_FRAMES == 0:
             self._show_status()
+
+    # -- guided tour (M9) ---------------------------------------------------------------------
+    def _tour_toggled(self, on: bool) -> None:
+        if on and self.view3d.is_open and self.view3d.state is not None:
+            timeline = TourTimeline()
+            self.tour = TourRun(timeline, self.view3d.tour_poses(timeline))
+            self.view3d.show_tour(self.tour.timeline, self.tour.poses, 0.0)
+            self._sync_nav()
+        else:
+            self.end_tour()
+
+    def _advance_tour(self, dt: float) -> None:
+        tour = self.tour
+        assert tour is not None
+        tour.t_s += dt
+        if tour.t_s > tour.timeline.duration_s:
+            self.end_tour()
+            return
+        self.view3d.show_tour(tour.timeline, tour.poses, tour.t_s)
+
+    def end_tour(self) -> None:
+        """Stop the guided tour (the camera stays where the tour left it)."""
+        self.tour = None
+        self.view3d.end_tour()
+        if self.tour_button.isChecked():
+            self.tour_button.blockSignals(True)
+            self.tour_button.setChecked(False)
+            self.tour_button.blockSignals(False)
+
+    def export_tour(self, path: Path) -> int:
+        """Render the tour to an MP4 file with the live plant's current snapshot."""
+        if not self.view3d.is_open or self.session is None:
+            return 0
+        session = self.session
+        self.end_tour()
+        self.timer.stop()
+        self.status.setText("Rendering the tour video…")
+        try:
+            frames = self.view3d.export_tour(path, lambda _t: session.latest())
+        except RadthermError as exc:
+            self.status.setText(f"The tour video could not be written: {exc}")
+            return 0
+        finally:
+            if self.isVisible():
+                self.timer.start()
+        self.status.setText(f"Tour video saved: {path} ({frames} frames)")
+        return frames
+
+    def _export_tour_clicked(self) -> None:
+        name, _ = QFileDialog.getSaveFileName(self, "Tour video", "plant_tour.mp4", "MP4 (*.mp4)")
+        if name:
+            self.export_tour(Path(name))
 
     # -- interaction (M8) ---------------------------------------------------------------------
     def _mirror_ndc(self, pos: tuple[float, float] | None) -> tuple[float, float] | None:

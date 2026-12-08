@@ -804,6 +804,8 @@ def feedwater_pump(d: int) -> list[MeshNode]:
 # --------------------------------------------------------------------------- people places
 CONTROL_ROOM_SIZE = (24.0, 16.0, 4.0)
 """Control room interior width (x), depth (y) and height (m)."""
+CONTROL_ROOM_SLAB_M = 0.2
+"""Floor slab thickness (its top is the room's floor, half a slab above the origin)."""
 CONSOLE_RADIUS_M = 5.0
 """Radius of the horseshoe console (centre 2 m in front of the room centre)."""
 CONSOLE_CENTRE_Y = -2.0
@@ -816,7 +818,7 @@ def control_room(d: int) -> list[MeshNode]:
     """Main control room interior 24 x 16 x 4 m: horseshoe console, wall panels, screens."""
     p = Parts()
     w, dep, h = CONTROL_ROOM_SIZE
-    p.add(box((w, dep, 0.2), (0.0, 0.0, -0.1)), "panel")
+    p.add(box((w, dep, CONTROL_ROOM_SLAB_M), (0.0, 0.0, 0.0)), "panel")
     for side in (-1.0, 1.0):
         p.add(box((0.3, dep, h), (side * w / 2.0, 0.0, h / 2.0)), "panel")
     p.add(box((w, 0.3, h), (0.0, dep / 2.0, h / 2.0)), "panel")

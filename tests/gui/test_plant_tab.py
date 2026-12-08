@@ -225,3 +225,81 @@ def test_mirror_click_outside_the_picture_is_ignored(
         pytest.approx(0.0, abs=0.05),
     )
     tab.stop()
+
+
+def test_control_room_panel_runs_the_live_plant(
+    window: MainWindow, qtbot: QtBot, _panda: None, tmp_path: pytest.TempPathFactory
+) -> None:
+    from pathlib import Path
+
+    from radtherm.interface.plant.control_room import TAB_TITLES
+
+    tab = _open_plant(window, qtbot)
+    room = tab.control_room
+    assert room is not None and tab.session is not None
+    assert [room.tabs.tabText(i) for i in range(room.tabs.count())] == list(TAB_TITLES)
+    qtbot.waitUntil(lambda: room.mimic.state is not None, timeout=FRAME_TIMEOUT_MS)
+    # "Show in mimic" from a card, and a mimic click back into the 3D selection
+    qtbot.waitUntil(lambda: tab.view3d.state is not None, timeout=FRAME_TIMEOUT_MS)
+    tab.select_part("sg2")
+    assert tab.card.mimic_button.isEnabled()
+    tab.card.mimic_button.click()
+    assert room.tabs.currentWidget() is room.mimic and room.mimic.highlighted == "sg1"
+    room.mimic.partClicked.emit("pressurizer")
+    assert tab.card.key == "pressurizer"
+    # trip from the console: the rods drop and the power falls (PV9: < 10 % within 5 s)
+    room.console.confirm = lambda _c: True
+    room.console.trip_button.click()
+    qtbot.waitUntil(lambda: tab.session.latest().tripped, timeout=FRAME_TIMEOUT_MS)
+    tripped_at = tab.session.latest().time_s
+    qtbot.waitUntil(
+        lambda: tab.session.latest().time_s >= tripped_at + 5.0, timeout=FRAME_TIMEOUT_MS
+    )
+    state = tab.session.latest()
+    assert min(state.rod_insertion) > 0.95 and state.power_fraction < 0.10
+    room.tabs.setCurrentWidget(room.trends)
+    room.refresh()
+    _, power = room.trends.series("power_fraction")
+    assert power and power[-1] < 10.0
+    qtbot.waitUntil(
+        lambda: room.annunciator.state_of("REACTOR TRIPPED") != "dark", timeout=FRAME_TIMEOUT_MS
+    )
+    assert any("trip" in line.lower() for line in room.log.toPlainText().splitlines())
+    files = room.save_log(Path(str(tmp_path)) / "log")
+    assert [f.name for f in files] == ["session_trends.csv", "session_events.csv"]
+    tab.stop()
+    assert tab.control_room is None and not tab.card.mimic_button.isEnabled()
+
+
+def test_tour_plays_and_exports(window: MainWindow, qtbot: QtBot, _panda: None) -> None:
+    from pathlib import Path
+
+    tab = _open_plant(window, qtbot)
+    qtbot.waitUntil(lambda: tab.view3d.state is not None, timeout=FRAME_TIMEOUT_MS)
+    tab.tour_button.click()
+    assert tab.tour is not None and tab.view3d.interaction is not None
+    assert tab.view3d.interaction.caption
+    tab.tour.t_s = tab.tour.timeline.duration_s - 0.001
+    tab._tick()  # passes the end
+    qtbot.waitUntil(lambda: tab.tour is None, timeout=FRAME_TIMEOUT_MS)
+    assert not tab.tour_button.isChecked() and tab.view3d.interaction.caption == ""
+    calls: list[Path] = []
+
+    def fake_export(path: Path, state_at: object, **_: object) -> int:
+        calls.append(path)
+        return 42
+
+    tab.view3d.export_tour = fake_export  # type: ignore[method-assign]
+    assert tab.export_tour(Path("tour.mp4")) == 42 and calls == [Path("tour.mp4")]
+    assert "42 frames" in tab.status.text() and tab.timer.isActive()
+
+    from radtherm.utils.exceptions import ExportError
+
+    def failing(path: Path, state_at: object, **_: object) -> int:
+        raise ExportError("disk full")
+
+    tab.view3d.export_tour = failing  # type: ignore[method-assign]
+    assert tab.export_tour(Path("tour.mp4")) == 0
+    assert "could not be written" in tab.status.text()
+    tab.stop()
+    assert tab.export_tour(Path("tour.mp4")) == 0  # closed: nothing to render

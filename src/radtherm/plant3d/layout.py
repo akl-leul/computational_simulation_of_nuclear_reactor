@@ -25,6 +25,7 @@ from radtherm.plant3d.assetlib import (
     CONTAINMENT_R,
     CONTAINMENT_WALL,
     CONTROL_ROOM_SIZE,
+    CONTROL_ROOM_SLAB_M,
     LOOP_RCP_BASE_Z,
     LOOP_RCP_XY,
     LOOP_SG_BASE_Z,
@@ -343,8 +344,8 @@ def _control_room_world() -> WalkWorld:
     """Inside the control room: its walls and the horseshoe console pieces as boxes."""
     w, dep, _ = CONTROL_ROOM_SIZE
     cx, cy = CONTROL_ROOM_XY
-    z0 = CONTROL_ROOM_FLOOR_Z
-    boxes = []
+    z0 = CONTROL_ROOM_FLOOR_Z + CONTROL_ROOM_SLAB_M / 2.0  # top of the floor slab
+    boxes = [Box((cx - w / 2, cy - dep / 2, 0.0), (cx + w / 2, cy + dep / 2, z0), "floor")]
     pieces = 5
     for k in range(pieces):
         a = math.radians(-CONSOLE_SPAN_DEG / 2.0 + CONSOLE_SPAN_DEG * (k + 0.5) / pieces)
@@ -399,7 +400,11 @@ TELEPORTS: dict[str, Teleport] = {
     "Control room floor (walk)": Teleport(
         "control_room",
         Pose(
-            (CONTROL_ROOM_XY[0], CONTROL_ROOM_XY[1] - 6.5, CONTROL_ROOM_FLOOR_Z + EYE_HEIGHT_M),
+            (
+                CONTROL_ROOM_XY[0],
+                CONTROL_ROOM_XY[1] - 6.5,
+                CONTROL_ROOM_FLOOR_Z + CONTROL_ROOM_SLAB_M / 2.0 + EYE_HEIGHT_M,
+            ),
             (CONTROL_ROOM_XY[0], CONTROL_ROOM_XY[1] + 8.0, 2.4),
         ),
         "walk",

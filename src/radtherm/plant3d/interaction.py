@@ -48,6 +48,14 @@ LABEL_BOX_RGBA = (0.06, 0.08, 0.1, 0.78)
 LABEL_TEXT_RGBA = (0.95, 0.95, 0.92, 1.0)
 LEADER_RGBA = (0.95, 0.85, 0.45, 1.0)
 LABEL_BIN_BOX, LABEL_BIN_TEXT, LABEL_BIN_LEADER = 0, 1, 2
+CAPTION_FRACTION = 0.035
+"""Caption letter height as a fraction of the view height."""
+CAPTION_MIN_PX = 10.0
+CAPTION_LINES = 2
+"""The caption bar has room for this many lines."""
+CAPTION_LINE_GAP = 1.25
+CAPTION_WRAP = 0.92
+"""Caption lines wrap at this fraction of the view width."""
 """Draw order of the callout parts (the text must come after its translucent box)."""
 
 
@@ -84,6 +92,8 @@ class Interaction:
         self.xray = False
         self.cut: set[str] = set()
         self.overlay: Any = None
+        self.caption_node: Any = None
+        self.caption = ""
         self.shown_callouts: list[Callout] = []
 
     # -- nodes ------------------------------------------------------------------------------
@@ -285,9 +295,44 @@ class Interaction:
             t.setPos(c.left + LABEL_PAD_PX, 0.0, -(c.top + c.height / 2.0 + LABEL_TEXT_PX / 3.0))
         self.overlay.attachNewNode(lines.create()).setBin("fixed", LABEL_BIN_LEADER)
 
+    def draw_caption(self, text: str) -> None:
+        """A caption bar along the bottom of the view ("" clears it)."""
+        from panda3d.core import CardMaker, TextNode, TransparencyAttrib
+
+        if self.caption_node is not None:
+            self.caption_node.removeNode()
+            self.caption_node = None
+        self.caption = text
+        if not text:
+            return
+        win = self.base.win
+        w, h = win.getXSize(), win.getYSize()
+        node = self.base.render2d.attachNewNode("plant_caption")
+        node.setPos(-1.0, 0.0, 1.0)
+        node.setScale(2.0 / w, 1.0, 2.0 / h)
+        node.setTransparency(TransparencyAttrib.MAlpha)
+        size = max(CAPTION_MIN_PX, CAPTION_FRACTION * h)
+        bar_h = CAPTION_LINES * size * CAPTION_LINE_GAP + 2.0 * LABEL_PAD_PX
+        bar = CardMaker("caption_bar")
+        bar.setFrame(0.0, w, -h, -h + bar_h)
+        card = node.attachNewNode(bar.generate())
+        card.setColor(*LABEL_BOX_RGBA)
+        card.setBin("fixed", LABEL_BIN_BOX)
+        tn = TextNode("caption_text")
+        tn.setText(text)
+        tn.setAlign(TextNode.ACenter)
+        tn.setWordwrap(w * CAPTION_WRAP / size)
+        tn.setTextColor(*LABEL_TEXT_RGBA)
+        t = node.attachNewNode(tn)
+        t.setScale(size)
+        t.setPos(w / 2.0, 0.0, -h + bar_h - LABEL_PAD_PX - size)
+        t.setBin("fixed", LABEL_BIN_TEXT)
+        self.caption_node = node
+
     def destroy(self) -> None:
-        """Remove the pick ray, labels and every tint, x-ray and cutaway."""
+        """Remove the pick ray, labels, caption and every tint, x-ray and cutaway."""
         self.draw_callouts([])
+        self.draw_caption("")
         for key in list(self.cut):
             self.set_cutaway(key, False)
         self.select(())
