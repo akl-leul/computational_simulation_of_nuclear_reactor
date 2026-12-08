@@ -103,7 +103,10 @@ def test_installer_script() -> None:
 
 def test_release_workflow() -> None:
     wf = _workflow()
-    assert wf[True] == {"push": {"tags": ["v*"]}}  # YAML 1.1 reads the key "on" as True
+    on = wf[True]  # YAML 1.1 reads the key "on" as True
+    assert on["push"] == {"tags": ["v*"]}
+    assert on["workflow_dispatch"]["inputs"]["tag"]["required"] is True  # re-release a tag
+    assert "inputs.tag" in wf["jobs"]["windows-installer"]["env"]["TAG"]
     assert wf["permissions"] == {"contents": "write"}
     job = wf["jobs"]["windows-installer"]
     assert job["runs-on"] == "windows-latest"
@@ -117,6 +120,7 @@ def test_release_workflow() -> None:
         "choco install innosetup",
         "python scripts/build_release.py --ci",
         "gh release create",
+        "gh release upload",
         "RADTHERM-Setup-${VERSION}.exe",
     ):
         assert needed in runs, needed

@@ -18,6 +18,8 @@ with its hot rod driven by the same fuel-channel solver.
 
 Group 3 — Department of Nuclear Engineering, Shaggar Institute of Technology.
 
+[![Latest release](https://img.shields.io/github/v/release/akl-leul/computational_simulation_of_nuclear_reactor?label=latest%20release)](https://github.com/akl-leul/computational_simulation_of_nuclear_reactor/releases/latest)
+
 ![RADTHERM after a steady run of the reference case](docs/figures/gui/summary.png)
 
 ## Features
@@ -50,10 +52,28 @@ Group 3 — Department of Nuclear Engineering, Shaggar Institute of Technology.
 
 ### Windows (installer)
 
-Download `RADTHERM-Setup-2.0.0.exe` from the project's release page and run it. You can install
+Download `RADTHERM-Setup-2.0.0.exe` from the [Releases](#releases) page and run it. You can install
 for yourself only (no administrator rights) or for all users. Start **RADTHERM** from the Start
 menu. The installer is not code-signed, so SmartScreen may ask you to confirm (**More info → Run
 anyway**). Details: [user manual §2](docs/user_manual.md#2-installing-and-uninstalling).
+
+### Releases
+
+All versions, with release notes and the Windows installer, are listed on the
+[GitHub Releases page](https://github.com/akl-leul/computational_simulation_of_nuclear_reactor/releases);
+the newest is always at
+[releases/latest](https://github.com/akl-leul/computational_simulation_of_nuclear_reactor/releases/latest).
+From a terminal:
+
+```powershell
+python scripts/list_releases.py            # every release: tag, date, installer link
+python scripts/list_releases.py --latest   # only the newest
+```
+
+(`gh release list` shows the same with the GitHub CLI.) A release is published automatically when
+a `v*` tag is pushed (`.github/workflows/release.yml`: tests, build, installer, release notes from
+the [changelog](CHANGELOG.md)). To publish an existing tag again, use **Actions → Release → Run
+workflow** and enter the tag.
 
 ### From source (Windows or Linux)
 
