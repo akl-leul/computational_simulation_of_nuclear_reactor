@@ -123,3 +123,58 @@ def test_callout_anchors_lay_out_inside_the_frame(view: PlantView3D) -> None:
     out = layout_callouts(anchors, *SIZE, 80.0, 14.0)
     assert out and all(c.left >= 0 and c.top >= 0 for c in out)
     ix.destroy()
+
+
+def test_view_cards_equal_the_shown_state(
+    view: PlantView3D, plant_cfg: PlantConfig, plant_state: PlantState
+) -> None:
+    from radtherm.plant3d.info import info_card
+    from radtherm.plant3d.mapping import visual_state
+    from radtherm.utils.exceptions import PlantRuntimeError
+
+    with pytest.raises(PlantRuntimeError):
+        view.card("vessel")  # nothing shown yet
+    view.update(plant_state)
+    vis = visual_state(plant_state, plant_cfg)
+    for key in pickable_keys(plant_cfg):
+        assert view.card(key) == info_card(key, plant_state, plant_cfg, vis), key
+    card = view.select("sg1")
+    assert card is not None and card.key == "sg1"
+    view.update(plant_state)  # same time: no new sparkline point
+    assert all(len(v) == 1 for v in view.card_history().values())
+    assert view.select(None) is None and view.card_history() == {}
+
+
+def test_view_tools_focus_xray_cutaway_labels_highlight(
+    view: PlantView3D, plant_state: PlantState
+) -> None:
+    from radtherm.services.plant_service import SYSTEMS
+
+    view.update(plant_state)
+    view.set_zone("containment")
+    assert view.show_labels(True) > 0
+    assert view.interaction is not None and view.interaction.overlay is not None
+    view.step()
+    assert view.show_labels(False) == 0 and view.interaction.overlay is None
+    pose = view.focus("pressurizer", animate=False)
+    assert pose is not None and view.camera_pose() == pose
+    view.set_nav_mode("walk")
+    assert view.focus("sg1") is not None and view.nav_mode == "orbit"
+    assert view.has_cutaway("sg1") and view.set_cutaway("sg1", True) and view.is_cut("sg1")
+    view.set_zone("site")  # the zone change (which closes SGs) keeps the user's cutaway
+    assert view.world is not None
+    sg1 = view.interaction.nodes_of("sg1")[0]
+    assert all(n.isHidden() for n in view.world._parts(sg1, "shell"))
+    assert view.is_cut("sg1")
+    view.set_xray(True)
+    assert view.xray
+    for system in SYSTEMS:
+        assert view.highlight_system(system)
+    assert view.highlight_system(None) == ()
+    with pytest.raises(ValueError):
+        view.highlight_system("plumbing")
+    assert view.take_pointer() == (None, None)  # off-screen: Qt collects the pointer
+    view.hover("rcp1")
+    view.close()
+    assert view.interaction is None and not view.xray and not view.has_cutaway("sg1")
+    view.hover(None)  # no-op when closed

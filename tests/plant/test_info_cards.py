@@ -160,3 +160,13 @@ def test_value_history_keeps_recent_numeric_values() -> None:
     assert hist.series("a") == ()
     with pytest.raises(ValueError):
         ValueHistory(points=1)
+
+
+def test_zone_labels_are_pickables(plant_cfg: PlantConfig) -> None:
+    from radtherm.plant3d.info import zone_label_keys
+
+    keys = set(pickable_keys(plant_cfg))
+    for zone in ("site", "containment", "vessel", "assembly", "turbine_hall"):
+        labels = zone_label_keys(zone, plant_cfg)
+        assert labels and set(labels) <= keys, zone
+    assert zone_label_keys("nowhere", plant_cfg) == ()

@@ -170,3 +170,58 @@ def test_enter_fuel_rod_without_a_plant_explains(window: MainWindow, qtbot: QtBo
     assert "no hot rod" in blocker.args[0]
     window.rod_handoff.back()  # no-op when not active
     assert window.time_cursor.result is None
+
+
+def test_click_a_part_shows_its_card_and_tools_work(
+    window: MainWindow, qtbot: QtBot, _panda: None
+) -> None:
+    from PySide6.QtCore import QPoint, Qt
+
+    tab = _open_plant(window, qtbot)
+    view = tab.view3d
+    tab.teleport_actions["Containment interior"].trigger()
+    view.focus("vessel", animate=False)
+    tab._tick()  # a fresh mirror frame of the framed vessel
+    centre = QPoint(tab.mirror.width() // 2, tab.mirror.height() // 2)
+    qtbot.mouseClick(tab.mirror, Qt.MouseButton.LeftButton, pos=centre)
+    qtbot.waitUntil(lambda: tab.card.key == "vessel", timeout=FRAME_TIMEOUT_MS)
+    assert not tab.card.isHidden() and tab.card.title.text() == "Reactor pressure vessel"
+    assert view.interaction is not None and view.interaction.selected == ("vessel",)
+    # live values on the card are the shown snapshot's values
+    state = view.state
+    assert state is not None
+    assert tab.card.value_text("core.tripped") == ("yes" if state.tripped else "no")
+    tab.card.focus_button.click()
+    assert view.nav is not None and view.nav.moving
+    assert tab.card.cutaway_button.isEnabled()
+    tab.card.cutaway_button.click()
+    assert view.is_cut("vessel")
+    tab.xray_button.click()
+    assert view.xray
+    tab.labels_button.click()
+    tab._tick()
+    assert view.interaction.shown_callouts
+    tab.labels_button.click()
+    tab._tick()
+    assert view.interaction.overlay is None
+    tab.system_box.setCurrentIndex(tab.system_box.findData("primary"))
+    assert tab.card.isHidden() and "pressurizer" in view.interaction.selected
+    tab.select_part("sg2")
+    assert tab.system_box.currentIndex() == 0 and view.interaction.selected == ("sg2",)
+    tab.card.close_card()
+    assert view.interaction.selected == ()
+    tab.stop()
+    assert not tab.xray_button.isChecked() and tab.card.isHidden()
+
+
+def test_mirror_click_outside_the_picture_is_ignored(
+    window: MainWindow, qtbot: QtBot, _panda: None
+) -> None:
+    tab = _open_plant(window, qtbot)
+    assert tab._mirror_ndc(None) is None
+    assert tab._mirror_ndc((-50.0, -50.0)) is None
+    assert tab._mirror_ndc((tab.mirror.width() / 2, tab.mirror.height() / 2)) == (
+        pytest.approx(0.0, abs=0.05),
+        pytest.approx(0.0, abs=0.05),
+    )
+    tab.stop()
