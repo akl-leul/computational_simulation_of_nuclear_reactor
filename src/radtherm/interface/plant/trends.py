@@ -12,6 +12,9 @@ from PySide6.QtWidgets import QVBoxLayout, QWidget
 from radtherm.services.plant_controls import TrendSample
 from radtherm.utils.units import kelvin_to_celsius
 
+AXIS_WIDTH_PX = 56
+"""Width of the value axis, so every plot keeps its tick labels."""
+
 PLOT_HEIGHT_PX = 130
 """Height of each plot."""
 
@@ -57,6 +60,7 @@ class PlantTrends(QWidget):
             plot.showGrid(x=True, y=True, alpha=0.25)
             plot.addLegend(offset=(5, 5))
             plot.setLabel("bottom", "plant time", units="s")
+            plot.getAxis("left").setWidth(AXIS_WIDTH_PX)  # room for "-5000" or "18000"
             if first is None:
                 first = plot
             else:

@@ -68,7 +68,9 @@ WALL_DISPLAY_Z = 3.0
 """Height of the wall display's first line above the room floor (m)."""
 WALL_DISPLAY_INSET_M = 0.3
 """Distance of the display text in front of the screen wall (m)."""
-WALL_TEXT_RGBA = (0.55, 1.0, 0.75, 1.0)
+WALL_TEXT_RGBA = (0.75, 1.0, 0.85, 1.0)
+WALL_PANEL_RGBA = (0.02, 0.05, 0.06, 0.92)
+"""Dark backing panel behind the wall text, so it reads like a lit display."""
 HEAD_LIFT_M = 4.0
 CRDM_BASE_Z = VESSEL_H + 1.2
 CLUSTER_TOP_GAP_M = 0.1
@@ -244,6 +246,9 @@ class PlantWorld:
         self.wall_display.setScale(WALL_TEXT_M)
         self.wall_display.setLightOff()  # self-lit like a screen
         self.wall_display.setShaderOff()
+        self.wall_text.setCardColor(*WALL_PANEL_RGBA)
+        self.wall_text.setCardAsMargin(0.6, 0.6, 0.4, 0.4)
+        self.wall_text.setCardDecal(True)
 
     def head_holder(self) -> Any:
         """Node that carries the closure head and the CRDMs (lifted in the vessel views)."""

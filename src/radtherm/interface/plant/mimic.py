@@ -30,6 +30,9 @@ BODY = QColor("#3a4148")
 TEXT = QColor("#e6e6e6")
 STEAM = QColor("#b8c4cc")
 
+LABEL_OVERHANG = 30.0
+"""Labels may run this far past a narrow symbol's sides (drawing units)."""
+
 DESIGN_W, DESIGN_H = 760.0, 360.0
 """Drawing coordinates; the widget scales them to its size."""
 
@@ -116,12 +119,12 @@ class MimicDiagram(QWidget):
         running = sum(rcs.pump_running)
         return {
             "vessel": f"{100.0 * s.power_fraction:.1f} %"
-            + (f"  TRIP: {s.trip_cause}" if s.tripped else ""),
-            "pressurizer": f"{pzr.pressure_Pa / 1e6:.2f} MPa  {100.0 * pzr.level_fraction:.0f} %",
+            + (f"\nTRIP: {s.trip_cause}" if s.tripped else ""),
+            "pressurizer": f"{pzr.pressure_Pa / 1e6:.2f} MPa\n{100.0 * pzr.level_fraction:.0f} %",
             "sg1": f"{sum(sec.steam_pressure_Pa) / len(sec.steam_pressure_Pa) / 1e6:.2f} MPa",
             "rcp1": f"{running}/{len(rcs.pump_running)} running",
             "turbine": f"{100.0 * sec.turbine_speed:.0f} % speed"
-            + ("  TRIPPED" if sec.turbine_tripped else ""),
+            + ("\nTRIPPED" if sec.turbine_tripped else ""),
             "condenser1": f"{sec.condenser_W / 1e6:.0f} MW",
             "fw_pump1": f"{sum(sec.feed_flow_kg_s):.0f} kg/s",
             "transformer": f"{sec.electric_W / 1e6:.0f} MWe",
@@ -197,5 +200,6 @@ class MimicDiagram(QWidget):
             p.setPen(TEXT)
             p.setFont(small)
             text = part.label + ("\n" + labels[part.key] if part.key in labels else "")
-            p.drawText(part.rect.adjusted(3, 3, -3, -3), Qt.AlignmentFlag.AlignCenter, text)
+            area = part.rect.adjusted(-LABEL_OVERHANG, 3, LABEL_OVERHANG, -3)
+            p.drawText(area, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, text)
         p.end()
