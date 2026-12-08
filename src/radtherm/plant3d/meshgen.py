@@ -29,10 +29,18 @@ __all__ = [
     "MeshNode",
     "box",
     "cylinder",
+    "extrude",
+    "heightfield",
     "lathe",
     "merge",
     "read_glb_json",
+    "rotation",
+    "shell",
+    "strut",
+    "triangulate_polygon",
+    "tube",
     "write_glb",
+    "write_lod_glb",
 ]
 
 FloatArray = NDArray[np.float64]
@@ -48,6 +56,9 @@ _ARRAY_BUFFER = 34962
 _ELEMENT_ARRAY_BUFFER = 34963
 _TRIANGLES = 4
 _MIN_SEGMENTS = 3
+_FULL_TURN_DEG = 360.0
+_MIN_PATH_POINTS = 2
+_PARALLEL_EPS = 1e-9
 
 
 @dataclass(frozen=True)
@@ -107,6 +118,19 @@ class Mesh:
             self.positions + np.asarray(offset, dtype=np.float64), self.normals, self.indices
         )
 
+    def transformed(self, matrix: FloatArray, offset: Sequence[float] = (0.0, 0.0, 0.0)) -> Mesh:
+        """A copy rotated by the 3 x 3 ``matrix`` (about the origin), then moved by ``offset``."""
+        m = np.asarray(matrix, dtype=np.float64)
+        return Mesh(
+            self.positions @ m.T + np.asarray(offset, dtype=np.float64),
+            _normalized(self.normals @ m.T),
+            self.indices,
+        )
+
+    def flipped(self) -> Mesh:
+        """The same surface facing the other way (reversed winding and normals)."""
+        return Mesh(self.positions, -self.normals, self.indices.reshape(-1, 3)[:, ::-1].ravel())
+
     def bounds(self) -> tuple[FloatArray, FloatArray]:
         """Axis-aligned bounding box (min corner, max corner)."""
         return self.positions.min(axis=0), self.positions.max(axis=0)
@@ -129,12 +153,20 @@ def _normalized(v: FloatArray) -> FloatArray:
     return np.divide(v, norm, out=np.zeros_like(v), where=norm > 0.0)
 
 
-def lathe(profile: Sequence[tuple[float, float]], segments: int = 32) -> Mesh:
+def lathe(
+    profile: Sequence[tuple[float, float]],
+    segments: int = 32,
+    *,
+    start_deg: float = 0.0,
+    sweep_deg: float = 360.0,
+) -> Mesh:
     """Surface of revolution about the Z axis.
 
     Args:
         profile: ``(radius, z)`` points (m), in order along the surface. A radius of 0 closes it.
-        segments: Divisions around the axis (≥ 3).
+        segments: Divisions around the axis (≥ 3), over the whole sweep.
+        start_deg: Angle where the sweep starts (from +X towards +Y).
+        sweep_deg: Swept angle; less than 360 leaves an open cut (see :func:`shell`).
 
     Returns:
         A smooth-shaded mesh: normals follow the profile within each segment of the profile.
@@ -147,7 +179,10 @@ def lathe(profile: Sequence[tuple[float, float]], segments: int = 32) -> Mesh:
         raise ValueError("profile needs at least two (radius, z) points")
     if np.any(prof[:, 0] < 0.0):
         raise ValueError("profile radii must be ≥ 0")
-    angles = np.linspace(0.0, 2.0 * math.pi, segments + 1)
+    if not 0.0 < sweep_deg <= _FULL_TURN_DEG:
+        raise ValueError("sweep_deg must be in (0, 360]")
+    a0 = math.radians(start_deg)
+    angles = np.linspace(a0, a0 + math.radians(sweep_deg), segments + 1)
     cos, sin = np.cos(angles), np.sin(angles)
     # 2D normal of each profile point: perpendicular to its neighbouring edges, pointing outwards
     d: FloatArray = np.asarray(np.gradient(prof, axis=0), dtype=np.float64)
@@ -236,9 +271,401 @@ def merge(meshes: Sequence[Mesh]) -> Mesh:
     )
 
 
+def rotation(axis: str, deg: float) -> FloatArray:
+    """3 x 3 right-handed rotation matrix about ``"x"``, ``"y"`` or ``"z"``."""
+    c, s_ = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    if axis == "x":
+        return np.array([[1.0, 0.0, 0.0], [0.0, c, -s_], [0.0, s_, c]])
+    if axis == "y":
+        return np.array([[c, 0.0, s_], [0.0, 1.0, 0.0], [-s_, 0.0, c]])
+    if axis == "z":
+        return np.array([[c, -s_, 0.0], [s_, c, 0.0], [0.0, 0.0, 1.0]])
+    raise ValueError(f"unknown axis {axis!r}")
+
+
+def _ribbon(a: FloatArray, b: FloatArray, normal: FloatArray) -> Mesh:
+    """Flat strip between two polylines of equal length (one planar normal)."""
+    n = len(a)
+    pos = np.vstack([a, b])
+    nor = np.tile(normal, (2 * n, 1))
+    i = np.arange(n - 1)
+    tri = np.stack([i, i + 1, n + i + 1, i, n + i + 1, n + i], axis=1).reshape(-1)
+    mesh = Mesh(pos, nor, tri.astype(np.uint32))
+    # wind the triangles so that they face ``normal``
+    p = pos[tri[:3]]
+    if float(np.dot(np.cross(p[1] - p[0], p[2] - p[0]), normal)) < 0.0:
+        mesh = Mesh(pos, nor, tri.reshape(-1, 3)[:, ::-1].ravel().astype(np.uint32))
+    return mesh
+
+
+def shell(
+    outer: Sequence[tuple[float, float]],
+    inner: Sequence[tuple[float, float]],
+    segments: int = 32,
+    *,
+    start_deg: float = 0.0,
+    sweep_deg: float = 360.0,
+) -> Mesh:
+    """A wall of revolution (vessel, dome, casing) with thickness.
+
+    ``outer`` and ``inner`` are ``(radius, z)`` profiles with the same number of points, point i
+    of one facing point i of the other. The ends are closed by rims; a partial sweep gets flat
+    **capped** cut faces, so cutaways need no boolean operations.
+
+    Raises:
+        ValueError: If the profiles differ in length or the sweep is not in (0, 360].
+    """
+    if len(outer) != len(inner):
+        raise ValueError("outer and inner profiles need the same number of points")
+    kw = {"start_deg": start_deg, "sweep_deg": sweep_deg}
+    parts = [lathe(outer, segments, **kw), lathe(inner, segments, **kw).flipped()]
+    o, i_ = np.asarray(outer, dtype=np.float64), np.asarray(inner, dtype=np.float64)
+    for k, up in ((0, False), (-1, True)):  # rims at both ends of the profile
+        if o[k, 0] > 0.0 or i_[k, 0] > 0.0:
+            rim = lathe([tuple(o[k]), tuple(i_[k])], segments, **kw)
+            # keep the rim facing away from the wall
+            face_up = float(rim.normals[:, 2].mean()) >= 0.0
+            parts.append(rim if face_up == up else rim.flipped())
+    if sweep_deg < _FULL_TURN_DEG:
+        for ang, sign in ((start_deg, -1.0), (start_deg + sweep_deg, 1.0)):
+            a = math.radians(ang)
+            d = np.array([math.cos(a), math.sin(a), 0.0])
+            nrm = sign * np.array([-math.sin(a), math.cos(a), 0.0])
+            pa = o[:, :1] * d + o[:, 1:2] * np.array([0.0, 0.0, 1.0])
+            pb = i_[:, :1] * d + i_[:, 1:2] * np.array([0.0, 0.0, 1.0])
+            parts.append(_ribbon(pa, pb, nrm))
+    return merge(parts)
+
+
+def _frames(path: FloatArray) -> tuple[FloatArray, FloatArray]:
+    """Rotation-minimising (parallel-transport) normal / binormal along a polyline."""
+    t = np.gradient(path, axis=0)
+    t = _normalized(t)
+    seed = np.array([0.0, 0.0, 1.0]) if abs(t[0, 2]) < 0.9 else np.array([1.0, 0.0, 0.0])
+    n = np.empty_like(path)
+    n[0] = _normalized(np.cross(t[0], seed)[None])[0]
+    for k in range(1, len(path)):
+        v = n[k - 1] - np.dot(n[k - 1], t[k]) * t[k]
+        norm = np.linalg.norm(v)
+        n[k] = v / norm if norm > _PARALLEL_EPS else n[k - 1]
+    b = np.cross(t, n)
+    return n, b
+
+
+def tube(
+    path: Sequence[Sequence[float]] | FloatArray,
+    radius: float,
+    segments: int = 16,
+    *,
+    capped: bool = True,
+) -> Mesh:
+    """A round tube swept along a polyline (pipes, U-tubes, cables, handrails).
+
+    Raises:
+        ValueError: For fewer than two path points, a radius ≤ 0 or < 3 segments.
+    """
+    pts = np.asarray(path, dtype=np.float64)
+    if pts.ndim != 2 or pts.shape[1] != 3 or len(pts) < _MIN_PATH_POINTS:
+        raise ValueError("a tube path needs at least two 3D points")
+    if radius <= 0.0:
+        raise ValueError("radius must be > 0")
+    if segments < _MIN_SEGMENTS:
+        raise ValueError(f"segments must be ≥ {_MIN_SEGMENTS}")
+    n, b = _frames(pts)
+    ang = np.linspace(0.0, 2.0 * math.pi, segments + 1)
+    ring = np.cos(ang)[None, :, None] * n[:, None, :] + np.sin(ang)[None, :, None] * b[:, None, :]
+    pos = pts[:, None, :] + radius * ring
+    rows = len(pts)
+    tris = []
+    for i in range(rows - 1):
+        a = i * (segments + 1) + np.arange(segments)
+        c = a + (segments + 1)
+        tris.append(np.stack([a, c, c + 1, a, c + 1, a + 1], axis=1).reshape(-1))
+    side = Mesh(pos.reshape(-1, 3), ring.reshape(-1, 3), np.concatenate(tris).astype(np.uint32))
+    if _closed_volume_sign(side) < 0.0:
+        side = Mesh(side.positions, side.normals, side.indices.reshape(-1, 3)[:, ::-1].ravel())
+    if not capped:
+        return side
+    caps = []
+    for k, sign in ((0, -1.0), (-1, 1.0)):
+        tangent = _normalized((pts[-1] - pts[-2] if k == -1 else pts[1] - pts[0])[None])[0]
+        rim = pos[k][:-1]
+        centre = pts[k]
+        cap_pos = np.vstack([centre, rim])
+        ring_i = np.arange(segments)
+        tri = np.stack(
+            [np.zeros(segments, int), ring_i + 1, (ring_i + 1) % segments + 1], 1
+        ).reshape(-1)
+        cap = Mesh(cap_pos, np.tile(sign * tangent, (segments + 1, 1)), tri.astype(np.uint32))
+        p = cap_pos[tri[:3]]
+        if float(np.dot(np.cross(p[1] - p[0], p[2] - p[0]), sign * tangent)) < 0.0:
+            cap = Mesh(cap.positions, cap.normals, cap.indices.reshape(-1, 3)[:, ::-1].ravel())
+        caps.append(cap)
+    return merge([side, *caps])
+
+
+def _closed_volume_sign(mesh: Mesh) -> float:
+    """Orientation test for a tube side: do the faces point along the stored normals?"""
+    tri = mesh.indices.reshape(-1, 3)[0]
+    p = mesh.positions[tri]
+    return float(np.dot(np.cross(p[1] - p[0], p[2] - p[0]), mesh.normals[tri].sum(axis=0)))
+
+
+def triangulate_polygon(polygon: Sequence[tuple[float, float]]) -> IndexArray:
+    """Ear-clipping triangulation of a simple polygon (any winding); returns index triples.
+
+    The input must be simple: self-intersections are not detected (the generators only pass
+    hand-written outlines).
+
+    Raises:
+        ValueError: For fewer than 3 points, zero area, or when no ear is left (repeated or
+            collinear points that leave no valid triangle).
+    """
+    pts = np.asarray(polygon, dtype=np.float64)
+    if len(pts) < _MIN_SEGMENTS:
+        raise ValueError("a polygon needs at least 3 points")
+    area2 = float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
+    if abs(area2) < _PARALLEL_EPS:
+        raise ValueError("degenerate polygon")
+    order = list(range(len(pts))) if area2 > 0 else list(range(len(pts)))[::-1]
+
+    def cross(o: int, a: int, b: int) -> float:
+        return float(
+            (pts[a, 0] - pts[o, 0]) * (pts[b, 1] - pts[o, 1])
+            - (pts[a, 1] - pts[o, 1]) * (pts[b, 0] - pts[o, 0])
+        )
+
+    out: list[int] = []
+    guard = 0
+    while len(order) > _MIN_SEGMENTS:
+        m = len(order)
+        for j in range(m):
+            a, b, c = order[j - 1], order[j], order[(j + 1) % m]
+            if cross(a, b, c) <= 0.0:
+                continue
+            if any(
+                cross(a, b, q) >= 0.0 and cross(b, c, q) >= 0.0 and cross(c, a, q) >= 0.0
+                for q in order
+                if q not in (a, b, c)
+            ):
+                continue
+            out += [a, b, c]
+            order.pop(j)
+            break
+        else:
+            raise ValueError("no ear left: repeated or collinear points")
+        guard += 1
+        if guard > len(pts) ** 2:  # pragma: no cover - the for/else above already catches this
+            raise ValueError("triangulation did not finish")
+    out += order
+    return np.asarray(out, dtype=np.uint32)
+
+
+def extrude(polygon: Sequence[tuple[float, float]], height: float, z0: float = 0.0) -> Mesh:
+    """A vertical prism over a simple (x, y) polygon, with flat sides and caps.
+
+    Raises:
+        ValueError: For a height ≤ 0 or a bad polygon.
+    """
+    if height <= 0.0:
+        raise ValueError("height must be > 0")
+    pts = np.asarray(polygon, dtype=np.float64)
+    tri = triangulate_polygon(polygon)
+    area2 = float(np.sum(pts[:, 0] * np.roll(pts[:, 1], -1) - np.roll(pts[:, 0], -1) * pts[:, 1]))
+    if area2 < 0.0:
+        pts = pts[::-1]
+        tri = (len(pts) - 1 - tri.astype(np.int64)).astype(np.uint32)
+    n = len(pts)
+    bottom = np.column_stack([pts, np.full(n, z0)])
+    top = np.column_stack([pts, np.full(n, z0 + height)])
+    parts = [
+        Mesh(top, np.tile([0.0, 0.0, 1.0], (n, 1)), tri),
+        Mesh(bottom, np.tile([0.0, 0.0, -1.0], (n, 1)), tri.reshape(-1, 3)[:, ::-1].ravel()),
+    ]
+    for k in range(n):
+        p0, p1 = pts[k], pts[(k + 1) % n]
+        edge = p1 - p0
+        nrm = _normalized(np.array([[edge[1], -edge[0], 0.0]]))[0]
+        quad = np.array(
+            [[*p0, z0], [*p1, z0], [*p1, z0 + height], [*p0, z0 + height]], dtype=np.float64
+        )
+        parts.append(
+            Mesh(quad, np.tile(nrm, (4, 1)), np.array([0, 1, 2, 0, 2, 3], dtype=np.uint32))
+        )
+    return merge(parts)
+
+
+def strut(
+    p0: Sequence[float], p1: Sequence[float], width: float, depth: float | None = None
+) -> Mesh:
+    """A square-section bar from ``p0`` to ``p1`` (lattice members, rails, stair stringers).
+
+    Raises:
+        ValueError: If the points coincide or the width is ≤ 0.
+    """
+    a, b = np.asarray(p0, dtype=np.float64), np.asarray(p1, dtype=np.float64)
+    length = float(np.linalg.norm(b - a))
+    if length <= 0.0 or width <= 0.0:
+        raise ValueError("a strut needs two distinct points and a width > 0")
+    bar = box((width, depth if depth is not None else width, length), (0.0, 0.0, length / 2.0))
+    z = (b - a) / length
+    seed = np.array([1.0, 0.0, 0.0]) if abs(z[0]) < 0.9 else np.array([0.0, 1.0, 0.0])
+    x = np.cross(seed, z)
+    x /= np.linalg.norm(x)
+    y = np.cross(z, x)
+    return bar.transformed(np.column_stack([x, y, z]), tuple(float(v) for v in a))
+
+
+def heightfield(size_m: float, cells: int, height_m: FloatArray | None = None) -> Mesh:
+    """A square grid of ``cells`` x ``cells`` quads centred on the origin.
+
+    Args:
+        size_m: Edge length (m).
+        cells: Quads per edge (≥ 1).
+        height_m: Optional ``(cells + 1, cells + 1)`` array of heights (m), indexed [iy, ix].
+
+    Raises:
+        ValueError: For a bad size, cell count or height array.
+    """
+    if size_m <= 0.0 or cells < 1:
+        raise ValueError("a heightfield needs size_m > 0 and cells ≥ 1")
+    xs = np.linspace(-size_m / 2.0, size_m / 2.0, cells + 1)
+    gx, gy = np.meshgrid(xs, xs)
+    gz = np.zeros_like(gx) if height_m is None else np.asarray(height_m, dtype=np.float64)
+    if gz.shape != gx.shape:
+        raise ValueError(f"height_m must have shape {gx.shape}")
+    pos = np.column_stack([gx.ravel(), gy.ravel(), gz.ravel()])
+    dzdy, dzdx = np.gradient(gz, xs, xs)
+    nor = _normalized(np.column_stack([-dzdx.ravel(), -dzdy.ravel(), np.ones(gz.size)]))
+    w = cells + 1
+    i, j = np.meshgrid(np.arange(cells), np.arange(cells))
+    a = (j * w + i).ravel()
+    tri = np.stack([a, a + 1, a + w + 1, a, a + w + 1, a + w], axis=1).reshape(-1)
+    return Mesh(pos, nor, tri.astype(np.uint32))
+
+
 # --------------------------------------------------------------------------- glb
 def _to_y_up(v: FloatArray) -> FloatArray:
     return np.stack([v[:, 0], v[:, 2], -v[:, 1]], axis=1)
+
+
+class _GlbBuilder:
+    """Accumulates meshes, materials and nodes for one ``.glb``."""
+
+    def __init__(self) -> None:
+        self.blob = bytearray()
+        self.views: list[dict[str, object]] = []
+        self.accessors: list[dict[str, object]] = []
+        self.materials: list[Material] = []
+        self.meshes: list[dict[str, object]] = []
+        self.nodes: list[dict[str, object]] = []
+
+    def _view(self, data: bytes, target: int) -> int:
+        while len(self.blob) % 4:
+            self.blob.append(0)
+        self.views.append(
+            {"buffer": 0, "byteOffset": len(self.blob), "byteLength": len(data), "target": target}
+        )
+        self.blob.extend(data)
+        return len(self.views) - 1
+
+    def add_node(self, node: MeshNode) -> int:
+        if node.material not in self.materials:
+            self.materials.append(node.material)
+        pos = _to_y_up(node.mesh.positions).astype(np.float32)
+        nor = _to_y_up(node.mesh.normals).astype(np.float32)
+        idx = node.mesh.indices.astype(np.uint32)
+        p_acc = len(self.accessors)
+        self.accessors.append(
+            {
+                "bufferView": self._view(pos.tobytes(), _ARRAY_BUFFER),
+                "componentType": _FLOAT,
+                "count": len(pos),
+                "type": "VEC3",
+                "min": pos.min(axis=0).tolist(),
+                "max": pos.max(axis=0).tolist(),
+            }
+        )
+        self.accessors.append(
+            {
+                "bufferView": self._view(nor.tobytes(), _ARRAY_BUFFER),
+                "componentType": _FLOAT,
+                "count": len(nor),
+                "type": "VEC3",
+            }
+        )
+        self.accessors.append(
+            {
+                "bufferView": self._view(idx.tobytes(), _ELEMENT_ARRAY_BUFFER),
+                "componentType": _UINT32,
+                "count": len(idx),
+                "type": "SCALAR",
+            }
+        )
+        self.meshes.append(
+            {
+                "name": node.name,
+                "primitives": [
+                    {
+                        "attributes": {"POSITION": p_acc, "NORMAL": p_acc + 1},
+                        "indices": p_acc + 2,
+                        "material": self.materials.index(node.material),
+                        "mode": _TRIANGLES,
+                    }
+                ],
+            }
+        )
+        t = node.translation
+        entry: dict[str, object] = {"name": node.name, "mesh": len(self.meshes) - 1}
+        if any(t):
+            entry["translation"] = [t[0], t[2], -t[1]]
+        if node.extras:
+            entry["extras"] = node.extras
+        self.nodes.append(entry)
+        return len(self.nodes) - 1
+
+    def add_group(self, name: str, children: list[int], extras: dict[str, object]) -> int:
+        entry: dict[str, object] = {"name": name, "children": children}
+        if extras:
+            entry["extras"] = extras
+        self.nodes.append(entry)
+        return len(self.nodes) - 1
+
+    def write(
+        self,
+        path: Path,
+        roots: list[int],
+        generator: str,
+        scene_extras: dict[str, object] | None = None,
+    ) -> Path:
+        while len(self.blob) % 4:
+            self.blob.append(0)
+        scene: dict[str, object] = {"nodes": roots}
+        if scene_extras:
+            scene["extras"] = scene_extras
+        doc = {
+            "asset": {"version": "2.0", "generator": generator},
+            "scene": 0,
+            "scenes": [scene],
+            "nodes": self.nodes,
+            "meshes": self.meshes,
+            "materials": [m.to_gltf() for m in self.materials],
+            "accessors": self.accessors,
+            "bufferViews": self.views,
+            "buffers": [{"byteLength": len(self.blob)}],
+        }
+        text = json.dumps(doc, separators=(",", ":")).encode("utf-8")
+        text += b" " * (-len(text) % 4)
+        total = 12 + 8 + len(text) + 8 + len(self.blob)
+        out = struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total)
+        out += struct.pack("<II", len(text), _CHUNK_JSON) + text
+        out += struct.pack("<II", len(self.blob), _CHUNK_BIN) + bytes(self.blob)
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(out)
+        except OSError as exc:
+            raise ExportError(f"could not write {path}: {exc}") from exc
+        return path
 
 
 def write_glb(nodes: Sequence[MeshNode], path: Path, *, generator: str = "radtherm") -> Path:
@@ -249,100 +676,34 @@ def write_glb(nodes: Sequence[MeshNode], path: Path, *, generator: str = "radthe
     """
     if not nodes:
         raise ExportError("a .glb needs at least one node")
-    blob = bytearray()
-    views: list[dict[str, object]] = []
-    accessors: list[dict[str, object]] = []
+    b = _GlbBuilder()
+    roots = [b.add_node(n) for n in nodes]
+    return b.write(path, roots, generator)
 
-    def add(data: bytes, target: int) -> int:
-        while len(blob) % 4:
-            blob.append(0)
-        views.append(
-            {"buffer": 0, "byteOffset": len(blob), "byteLength": len(data), "target": target}
-        )
-        blob.extend(data)
-        return len(views) - 1
 
-    materials: list[Material] = []
-    meshes_json: list[dict[str, object]] = []
-    nodes_json: list[dict[str, object]] = []
-    for node in nodes:
-        if node.material not in materials:
-            materials.append(node.material)
-        pos = _to_y_up(node.mesh.positions).astype(np.float32)
-        nor = _to_y_up(node.mesh.normals).astype(np.float32)
-        idx = node.mesh.indices.astype(np.uint32)
-        p_acc = len(accessors)
-        accessors.append(
-            {
-                "bufferView": add(pos.tobytes(), _ARRAY_BUFFER),
-                "componentType": _FLOAT,
-                "count": len(pos),
-                "type": "VEC3",
-                "min": pos.min(axis=0).tolist(),
-                "max": pos.max(axis=0).tolist(),
-            }
-        )
-        accessors.append(
-            {
-                "bufferView": add(nor.tobytes(), _ARRAY_BUFFER),
-                "componentType": _FLOAT,
-                "count": len(nor),
-                "type": "VEC3",
-            }
-        )
-        accessors.append(
-            {
-                "bufferView": add(idx.tobytes(), _ELEMENT_ARRAY_BUFFER),
-                "componentType": _UINT32,
-                "count": len(idx),
-                "type": "SCALAR",
-            }
-        )
-        meshes_json.append(
-            {
-                "name": node.name,
-                "primitives": [
-                    {
-                        "attributes": {"POSITION": p_acc, "NORMAL": p_acc + 1},
-                        "indices": p_acc + 2,
-                        "material": materials.index(node.material),
-                        "mode": _TRIANGLES,
-                    }
-                ],
-            }
-        )
-        t = node.translation
-        entry: dict[str, object] = {"name": node.name, "mesh": len(meshes_json) - 1}
-        if any(t):
-            entry["translation"] = [t[0], t[2], -t[1]]
-        if node.extras:
-            entry["extras"] = node.extras
-        nodes_json.append(entry)
-    while len(blob) % 4:
-        blob.append(0)
-    doc = {
-        "asset": {"version": "2.0", "generator": generator},
-        "scene": 0,
-        "scenes": [{"nodes": list(range(len(nodes_json)))}],
-        "nodes": nodes_json,
-        "meshes": meshes_json,
-        "materials": [m.to_gltf() for m in materials],
-        "accessors": accessors,
-        "bufferViews": views,
-        "buffers": [{"byteLength": len(blob)}],
-    }
-    text = json.dumps(doc, separators=(",", ":")).encode("utf-8")
-    text += b" " * (-len(text) % 4)
-    total = 12 + 8 + len(text) + 8 + len(blob)
-    out = struct.pack("<III", _GLB_MAGIC, _GLB_VERSION, total)
-    out += struct.pack("<II", len(text), _CHUNK_JSON) + text
-    out += struct.pack("<II", len(blob), _CHUNK_BIN) + bytes(blob)
-    try:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(out)
-    except OSError as exc:
-        raise ExportError(f"could not write {path}: {exc}") from exc
-    return path
+def write_lod_glb(
+    lods: Sequence[Sequence[MeshNode]],
+    path: Path,
+    *,
+    generator: str = "radtherm",
+    extras: dict[str, object] | None = None,
+) -> Path:
+    """Write levels of detail as root group nodes ``lod0``, ``lod1``, … (finest first).
+
+    Each group carries ``extras = {"lod": i}``; ``extras`` goes on the scene (asset metadata).
+    The engine builds a Panda3D ``LODNode`` from the groups.
+
+    Raises:
+        ExportError: If there is no level, a level is empty, or the file cannot be written.
+    """
+    if not lods or any(not level for level in lods):
+        raise ExportError("every level of detail needs at least one node")
+    b = _GlbBuilder()
+    roots = []
+    for i, level in enumerate(lods):
+        children = [b.add_node(n) for n in level]
+        roots.append(b.add_group(f"lod{i}", children, {"lod": i}))
+    return b.write(path, roots, generator, extras)
 
 
 def read_glb_json(path: Path) -> dict[str, object]:
