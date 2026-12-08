@@ -84,3 +84,33 @@ def test_ease_is_smooth_and_clamped() -> None:
     assert ease(-1.0) == 0.0 and ease(0.0) == 0.0
     assert ease(0.5) == pytest.approx(0.5) and ease(1.0) == pytest.approx(1.0)
     assert ease(2.0) == pytest.approx(1.0)
+
+
+def test_tour_camera_is_continuous() -> None:
+    import math
+
+    from radtherm.plant3d.navigation import Pose
+    from radtherm.plant3d.tour import DWELL_ORBIT_DEG, drift, tour_pose
+
+    tl = TourTimeline()
+    poses = [Pose((10.0 * i, -50.0, 20.0), (10.0 * i, 0.0, 5.0)) for i in range(len(tl.stops))]
+    step = 0.05
+    last = tour_pose(tl, poses, 0.0)[1]
+    assert last == poses[0]
+    t = step
+    while t <= tl.duration_s:
+        _, pose = tour_pose(tl, poses, t)
+        assert math.dist(pose.pos, last.pos) < 2.5, t  # no jumps between frames
+        last = pose
+        t += step
+    i, end = tour_pose(tl, poses, tl.duration_s)
+    assert i == len(poses) - 1 and end == drift(poses[-1], 1.0)
+    turned = drift(poses[0], 1.0)
+    r0 = math.dist(poses[0].pos[:2], poses[0].target[:2])
+    assert math.dist(turned.pos[:2], turned.target[:2]) == pytest.approx(r0)
+    v0 = [poses[0].pos[k] - poses[0].target[k] for k in range(2)]
+    v1 = [turned.pos[k] - turned.target[k] for k in range(2)]
+    angle = math.degrees(math.atan2(v1[1], v1[0]) - math.atan2(v0[1], v0[0]))
+    assert angle == pytest.approx(DWELL_ORBIT_DEG)
+    with pytest.raises(ValueError):
+        tour_pose(tl, poses[:-1], 0.0)

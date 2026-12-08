@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from typing import Literal
 
 from radtherm.plant.state import PlantState
+from radtherm.plant3d.navigation import Pose, Transition
 from radtherm.utils.units import kelvin_to_celsius
 
 MW = 1e6
@@ -179,3 +180,37 @@ class TourTimeline:
 def ease(fraction: float) -> float:
     """Smooth start and stop (cosine ease) for camera travel."""
     return 0.5 - 0.5 * math.cos(math.pi * min(max(fraction, 0.0), 1.0))
+
+
+DWELL_ORBIT_DEG = 12.0
+"""The camera circles its target by this much during a stop, so the picture is never still."""
+
+
+def drift(pose: Pose, fraction: float) -> Pose:
+    """``pose`` turned about the vertical through its target by ``fraction`` × DWELL_ORBIT_DEG."""
+    a = math.radians(DWELL_ORBIT_DEG * ease(fraction))
+    tx, ty, _ = pose.target
+    dx, dy = pose.pos[0] - tx, pose.pos[1] - ty
+    c, s = math.cos(a), math.sin(a)
+    return Pose((tx + c * dx - s * dy, ty + s * dx + c * dy, pose.pos[2]), pose.target)
+
+
+def tour_pose(timeline: TourTimeline, poses: list[Pose], t_s: float) -> tuple[int, Pose]:
+    """Stop index and camera pose at tour time ``t_s``.
+
+    Args:
+        timeline: The tour.
+        poses: The camera pose of each stop (the view resolves zones and parts to poses).
+        t_s: Tour time (s).
+
+    Raises:
+        ValueError: If there is not one pose per stop.
+    """
+    if len(poses) != len(timeline.stops):
+        raise ValueError("one camera pose per tour stop is needed")
+    p = timeline.at(t_s)
+    i = p.index
+    if p.phase == "travel":
+        move = Transition(drift(poses[i - 1], 1.0), poses[i], 1.0)
+        return i, move.at(p.fraction)
+    return i, drift(poses[i], p.fraction)
