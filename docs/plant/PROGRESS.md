@@ -10,8 +10,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M3 RCS, SG, turbine, condenser | ✅ checkpoint passed |
 | M4 Control, protection, scenarios, CLI | ✅ checkpoint passed |
 | M5 Assets as code | ✅ checkpoint passed |
-| M6 3D world and live mapping | 🔄 |
-| M7 Navigation and hand-off | ⏳ |
+| M6 3D world and live mapping | ✅ checkpoint passed |
+| M7 Navigation and hand-off | 🔄 |
 | M8 Interaction | ⏳ |
 | M9 Control room, console, tour | ⏳ |
 | M10 Hardening, packaging, docs | ⏳ |
@@ -184,3 +184,30 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   - The line span and the fuel rod are very thin at gallery scale.
   **Checks:** 1072 passed, 1 skipped (CoolProp not installed) in 15 min; coverage 96.5 %
   overall, core 99 %, `plant/` 99 %, the new `plant3d` modules 97–99 %; ruff and mypy clean.
+
+### M6 — 3D world and live mapping (2026-12-08)
+
+- **Delivered:**
+  - `plant3d/layout.py` (pure layout): a 193-assembly core, 53 RCCAs in symmetric banks, the loops, the site and the zone cameras.
+  - `plant3d/mapping.py` (pure): PlantState → VisualState, with leg colours, particle speeds, rotor rates, rod heights, assembly glow, levels, the plume and the beacon.
+  - `plant3d/world.py`: the instanced Panda3D world, 5 zones with cutaways, and `apply()`.
+  - `PlantSession`, which drives the tab's 3D view from the running plant.
+- **Realism (user request "add texture and stuffs"):**
+  - Metre-based UVs on every primitive.
+  - Procedural tileable PBR textures (`plant3d/textures.py`): base colour, ORM and normal maps for 10 recipes.
+  - Normal and occlusion maps on in simplepbr.
+  - A generated sky (`plant3d/sky.py`): a skybox, SH irradiance and a pre-filtered specular map, built in numpy in about 0.1 s.
+  - Exponential haze, a brighter sun and a lower ambient.
+- **Checkpoint:**
+  - All 5 zones render off-screen at full power and 20 s after a trip (`artifacts/plant/m6/`).
+  - p50 is 8.7–13 ms per frame at 960×540.
+  - `apply` takes about 3.5 ms.
+  - The first build of assets and textures takes about 9 s, then is cached.
+- **Deviations:**
+  - The textures are generated, not scanned.
+  - The radial shape (J0) and the RCCA/bank pattern are illustrative.
+  - Particle density and visual speeds use named visual constants.
+  - Paint grime is kept out of AO, because it read as blotches under sky light.
+  - The GPU test of the M1 spike scene (1000 rods) was replaced by PlantWorld checks; this is a planned replacement, not a weakened test.
+  - Tests now send the asset cache to a temp folder.
+- **Checks:** 1134 passed, 1 skipped (CoolProp not installed) in 12 min; coverage 97 % overall, core 100 %, `plant/` 99.6 %, new `plant3d` modules 99–100 %; ruff and mypy clean.

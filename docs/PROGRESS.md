@@ -149,6 +149,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   T_avg check uses the 3 K alarm band (deviation noted in `docs/plant/PROGRESS.md`).
 - 2026-12-08 — Plant add-on M5 (assets as code: 23 generated assets × 3 LODs, PBR materials,
   manifest, turntable gallery) done; every asset loads and is within its triangle budget.
+- 2026-12-08 — Plant add-on M6 (3D world, live state mapping, 5 zones, procedural PBR textures,
+  generated sky/IBL and haze; the plant tab now runs the plant) done.
 
 ## Phase reports
 
