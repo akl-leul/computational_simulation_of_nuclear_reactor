@@ -28,10 +28,13 @@ from radtherm.plant.commands import (
     TurbineTrip,
 )
 from radtherm.plant.runtime import TrendSample
+from radtherm.plant.scenarios import LABEL as SCENARIO_LABEL
+from radtherm.plant.scenarios import ScenarioResult
 from radtherm.plant.state import AlarmWindow, PlantState
 
 __all__ = [
     "ALARMS",
+    "SCENARIO_LABEL",
     "TIME_SCALES",
     "AckAlarm",
     "AlarmDef",
@@ -45,6 +48,7 @@ __all__ = [
     "ResetAlarm",
     "ResetReactorTrip",
     "Resume",
+    "ScenarioResult",
     "SetLoadSetpoint",
     "SetPressureControl",
     "SetRodControl",
