@@ -187,7 +187,8 @@ class MeshNode:
 # --------------------------------------------------------------------------- primitives
 def _normalized(v: FloatArray) -> FloatArray:
     norm = np.linalg.norm(v, axis=-1, keepdims=True)
-    return np.divide(v, norm, out=np.zeros_like(v), where=norm > 0.0)
+    unit: FloatArray = np.divide(v, norm, out=np.zeros_like(v), where=norm > 0.0)
+    return unit
 
 
 def lathe(

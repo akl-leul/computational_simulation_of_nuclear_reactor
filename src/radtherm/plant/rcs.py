@@ -214,7 +214,7 @@ def solve_primary(
         a[cl, cl] += wk
         a[cl, s2] -= wk
         a[3, cl] -= wk
-    t = np.linalg.solve(a, b)
+    t = np.asarray(np.linalg.solve(a, b), dtype=np.float64)
     new = PrimaryTemperatures.from_vector(t, p.loops)
     q_sg = tuple(
         ua * (new.sg_inlet_K[k] - steam_K[k]) + ua * (new.sg_outlet_K[k] - steam_K[k])

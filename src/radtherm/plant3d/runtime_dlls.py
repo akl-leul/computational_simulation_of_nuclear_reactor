@@ -26,6 +26,9 @@ _log = logging.getLogger(__name__)
 RUNTIME_DLL = "msvcp140.dll"
 """The C++ runtime DLL Panda3D and Qt disagree on."""
 
+_WINDLL_LOADER = "WinDLL"
+"""The ctypes loader for Windows DLLs."""
+
 _PACKAGES_WITH_RUNTIME = ("shiboken6", "PySide6")
 
 _loaded: list[object] = []
@@ -51,17 +54,24 @@ def runtime_candidates() -> list[Path]:
     return [path for path in found if path.is_file()]
 
 
+def _on_windows() -> bool:
+    """Whether this is Windows, read at call time (a plain bool keeps mypy checking both paths)."""
+    return sys.platform == "win32"
+
+
 def preload_msvc_runtime() -> Path | None:
     """Load the best runtime candidate once (Windows only).
 
     Returns:
         The DLL that was loaded, or None (not Windows, already done, or nothing found).
     """
-    if sys.platform != "win32" or _loaded:
+    if not _on_windows() or _loaded:
         return None
+    # looked up at run time: ctypes only defines WinDLL on Windows (and for mypy on Linux)
+    load_dll = getattr(ctypes, _WINDLL_LOADER)
     for path in runtime_candidates():
         try:
-            _loaded.append(ctypes.WinDLL(str(path)))
+            _loaded.append(load_dll(str(path)))
         except OSError as exc:  # a broken or foreign-architecture copy: try the next one
             _log.debug("could not load %s: %s", path, exc)
             continue
