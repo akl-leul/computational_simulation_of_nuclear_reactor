@@ -97,8 +97,12 @@ def test_pv5_decay_groups_follow_way_wigner_after_shutdown() -> None:
 
 
 def test_pv7_time_step_refinement_is_first_order() -> None:
-    """+100 pcm for 10 s at Δt = 40/20/10/5 ms: differences halve with Δt (order ≈ 1)."""
-    model = PlantModel(CFG)
+    """+100 pcm for 10 s at Δt = 40/20/10/5 ms: differences halve with Δt (order ≈ 1).
+
+    Protection off: the high-flux trip would end the run at a step-dependent instant (a
+    discontinuity, not the integrator's error). The trips are verified in PV9.
+    """
+    model = PlantModel(CFG, protection=False)
     out = []
     for dt in (0.04, 0.02, 0.01, 0.005):
         s = model.apply(model.initial_state(), SetExternalReactivity(100.0))
