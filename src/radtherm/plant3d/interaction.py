@@ -13,7 +13,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any
 
-from radtherm.plant3d.callouts import Anchor
+from radtherm.plant3d.callouts import Anchor, Callout
 from radtherm.plant3d.info import key_of_node
 from radtherm.plant3d.navigation import Pose
 
@@ -37,6 +37,16 @@ FOCUS_DISTANCE = 2.6
 
 FOCUS_MIN_M = 3.0
 """Closest focus distance (m)."""
+
+LABEL_TEXT_PX = 12.0
+"""Callout text height (px)."""
+
+LABEL_PAD_PX = 4.0
+"""Callout text inset from the label box (px)."""
+
+LABEL_BOX_RGBA = (0.06, 0.08, 0.1, 0.78)
+LABEL_TEXT_RGBA = (0.95, 0.95, 0.92, 1.0)
+LEADER_RGBA = (0.95, 0.85, 0.45, 1.0)
 
 
 class Interaction:
@@ -71,6 +81,8 @@ class Interaction:
         self.selected: tuple[str, ...] = ()
         self.xray = False
         self.cut: set[str] = set()
+        self.overlay: Any = None
+        self.shown_callouts: list[Callout] = []
 
     # -- nodes ------------------------------------------------------------------------------
     def nodes_of(self, key: str) -> list[Any]:
@@ -234,8 +246,40 @@ class Interaction:
             out.append(Anchor(key, titles.get(key, key), x, y, visible))
         return out
 
+    def draw_callouts(self, callouts: list[Callout]) -> None:
+        """Draw labels and leader lines on the 2D layer (pixel units; empty list clears)."""
+        from panda3d.core import CardMaker, LineSegs, TextNode, TransparencyAttrib
+
+        if self.overlay is not None:
+            self.overlay.removeNode()
+            self.overlay = None
+        self.shown_callouts = list(callouts)
+        if not callouts:
+            return
+        self.overlay = self.base.pixel2d.attachNewNode("plant_callouts")
+        self.overlay.setTransparency(TransparencyAttrib.MAlpha)
+        lines = LineSegs("leaders")
+        lines.setThickness(1.5)
+        lines.setColor(*LEADER_RGBA)
+        for c in callouts:
+            (x0, y0), (x1, y1) = c.leader
+            lines.moveTo(x0, 0.0, -y0)
+            lines.drawTo(x1, 0.0, -y1)
+            box = CardMaker(f"label_{c.key}")
+            box.setFrame(c.left, c.left + c.width, -(c.top + c.height), -c.top)
+            card = self.overlay.attachNewNode(box.generate())
+            card.setColor(*LABEL_BOX_RGBA)
+            text = TextNode(f"text_{c.key}")
+            text.setText(c.text)
+            text.setTextColor(*LABEL_TEXT_RGBA)
+            t = self.overlay.attachNewNode(text)
+            t.setScale(LABEL_TEXT_PX)
+            t.setPos(c.left + LABEL_PAD_PX, 0.0, -(c.top + c.height / 2.0 + LABEL_TEXT_PX / 3.0))
+        self.overlay.attachNewNode(lines.create())
+
     def destroy(self) -> None:
-        """Remove the pick ray and clear every tint, x-ray and cutaway."""
+        """Remove the pick ray, labels and every tint, x-ray and cutaway."""
+        self.draw_callouts([])
         for key in list(self.cut):
             self.set_cutaway(key, False)
         self.select(())

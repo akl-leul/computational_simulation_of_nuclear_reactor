@@ -420,3 +420,30 @@ class ValueHistory:
         """Forget everything (e.g. after a scenario reset)."""
         self._series.clear()
         self._last_time = None
+
+
+def zone_label_keys(zone: str, cfg: PlantConfig) -> tuple[str, ...]:
+    """Parts that get a callout label in a zone (one label per major component)."""
+    loops = range(1, cfg.loops + 1)
+    banks = tuple(f"bank:{b.name}" for b in cfg.rod_banks)
+    by_zone: dict[str, tuple[str, ...]] = {
+        "site": (
+            "containment",
+            "auxiliary_building",
+            "fuel_building",
+            "turbine_hall",
+            "cooling_tower1",
+            "cooling_tower2",
+            "transformer",
+        ),
+        "containment": (
+            "vessel",
+            "pressurizer",
+            *(f"sg{k}" for k in loops),
+            *(f"rcp{k}" for k in loops),
+        ),
+        "vessel": ("vessel", *banks),
+        "assembly": banks,
+        "turbine_hall": ("turbine", "condenser1", "condenser2", "fw_pump1", "fw_pump2"),
+    }
+    return by_zone.get(zone, ())

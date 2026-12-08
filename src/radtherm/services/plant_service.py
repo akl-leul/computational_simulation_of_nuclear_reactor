@@ -18,6 +18,8 @@ from typing import TYPE_CHECKING, Literal
 import numpy as np
 from numpy.typing import NDArray
 
+from radtherm.plant3d.callouts import Callout
+from radtherm.plant3d.info import SYSTEMS, CardValue, InfoCard
 from radtherm.plant3d.navigation import (
     LEVELS,
     NAV_MODES,
@@ -37,6 +39,9 @@ if TYPE_CHECKING:
     from radtherm.plant.scenarios import ScenarioResult
     from radtherm.plant.state import HotRodStatus, PlantState
     from radtherm.plant3d.engine import Engine, EngineInfo, FrameStats
+    from radtherm.plant3d.info import ValueHistory
+    from radtherm.plant3d.interaction import Interaction
+    from radtherm.plant3d.layout import CameraPreset
     from radtherm.plant3d.mapping import VisualState
     from radtherm.plant3d.navigation import Navigator
     from radtherm.plant3d.panda_input import PandaInput
@@ -46,7 +51,11 @@ __all__ = [
     "LEVELS",
     "NAV_MODES",
     "PLANT_DISCLAIMER",
+    "SYSTEMS",
     "ZONES",
+    "Callout",
+    "CardValue",
+    "InfoCard",
     "MapShape",
     "NavInput",
     "NavMode",
@@ -74,6 +83,10 @@ ViewMode = Literal["embedded", "offscreen", "window"]
 ZoneName = Literal["site", "containment", "vessel", "assembly", "turbine_hall"]
 ZONES: tuple[ZoneName, ...] = ("site", "containment", "vessel", "assembly", "turbine_hall")
 """The 3D zones, coarse to fine (the single rod is the PyVista hand-off, M7)."""
+LABEL_W_PX = 150.0
+"""Callout label width."""
+LABEL_H_PX = 20.0
+"""Callout label height."""
 CAMERA_NEAR_M = 0.05
 CAMERA_FAR_M = 6000.0
 WALK_NEAR_M = 0.05
@@ -244,6 +257,9 @@ class PlantView3D:
         self._last_time_s: float | None = None
         self.nav: Navigator | None = None
         self._panda_input: PandaInput | None = None
+        self.interaction: Interaction | None = None
+        self.state: PlantState | None = None
+        self.history: ValueHistory | None = None
 
     @property
     def is_open(self) -> bool:
@@ -316,6 +332,11 @@ class PlantView3D:
             self.world.add_sky(env)
         self.instances = sum(self.world.counts.values())
         self._last_time_s = None
+        from radtherm.plant3d.info import ValueHistory
+        from radtherm.plant3d.interaction import Interaction
+
+        self.interaction = Interaction(self.world, engine.base)
+        self.history = ValueHistory()
         from radtherm.plant3d.layout import preset_pose, walk_world
         from radtherm.plant3d.navigation import Navigator
 
@@ -339,6 +360,13 @@ class PlantView3D:
         cam.setPos(*pose.pos)
         cam.lookAt(*pose.target)
 
+    def _world_zone(self, world: PlantWorld, zone: ZoneName) -> CameraPreset:
+        preset = world.set_zone(zone)
+        if self.interaction is not None:  # the zone resets shells: keep the user's cutaways
+            for key in tuple(self.interaction.cut):
+                self.interaction.set_cutaway(key, True)
+        return preset
+
     def set_zone(self, zone: ZoneName, *, animate: bool = False) -> None:
         """Show a zone and move the camera to its default view (smoothly if ``animate``).
 
@@ -348,7 +376,7 @@ class PlantView3D:
         from radtherm.plant3d.layout import walk_world
 
         world, nav = self._need_open()
-        preset = world.set_zone(zone)
+        preset = self._world_zone(world, zone)
         pose = Pose(preset.pos, preset.target)
         self.zone = zone
         if animate:
@@ -383,7 +411,7 @@ class PlantView3D:
 
         world, nav = self._need_open()
         place = TELEPORTS[name]
-        world.set_zone(place.zone)
+        self._world_zone(world, place.zone)
         self.zone = place.zone
         nav.world = walk_world(place.zone)
         nav.mode = place.mode
@@ -459,7 +487,7 @@ class PlantView3D:
         from radtherm.plant3d.layout import walk_world
 
         world, nav = self._need_open()
-        world.set_zone(view.zone)
+        self._world_zone(world, view.zone)
         self.zone = view.zone
         nav.world = walk_world(view.zone)
         nav.mode = view.mode
@@ -482,7 +510,180 @@ class PlantView3D:
         self.world.apply(vis, dt)
         self._last_time_s = state.time_s
         self.visual = vis
+        self.state = state
+        if self.history is not None and self.interaction is not None:
+            keys = self.interaction.selected[:1]
+            if keys:
+                self.history.add(state.time_s, self.card(keys[0]).values)
         return vis
+
+    # -- interaction (M8) ---------------------------------------------------------------------
+    def _need_interaction(self) -> Interaction:
+        if self.interaction is None or not self.is_open:
+            raise PlantRuntimeError("the 3D plant view is not open")
+        return self.interaction
+
+    def pick(self, nx: float, ny: float) -> str | None:
+        """Pickable part under a view point (−1 … 1 left→right, bottom→top), or None.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        return self._need_interaction().pick(nx, ny)
+
+    def hover(self, key: str | None) -> None:
+        """Tint the part under the mouse (None clears; no-op when closed)."""
+        if self.interaction is not None:
+            self.interaction.hover(key)
+
+    def card(self, key: str) -> InfoCard:
+        """Info card of a part for the last shown snapshot.
+
+        Raises:
+            PlantRuntimeError: Before the first :meth:`update`.
+            KeyError: For an unknown part.
+        """
+        if self.state is None:
+            raise PlantRuntimeError("no plant state shown yet")
+        from radtherm.plant3d.info import info_card
+
+        return info_card(key, self.state, self.cfg, self.visual)
+
+    def select(self, key: str | None) -> InfoCard | None:
+        """Select a part (tint it, start its sparklines) and return its card; None clears.
+
+        Raises:
+            PlantRuntimeError: If the view is closed, or before the first :meth:`update`.
+        """
+        ix = self._need_interaction()
+        if key is None:
+            ix.select(())
+            return None
+        card = self.card(key)
+        if ix.selected[:1] != (key,):
+            assert self.history is not None
+            self.history.clear()
+            assert self.state is not None
+            self.history.add(self.state.time_s, card.values)
+        ix.select([key])
+        return card
+
+    def highlight_system(self, system: str | None) -> tuple[str, ...]:
+        """Tint every part of a system (None clears); returns the parts.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+            ValueError: For an unknown system.
+        """
+        ix = self._need_interaction()
+        if system is None:
+            ix.select(())
+            return ()
+        if system not in SYSTEMS:
+            raise ValueError(f"unknown system {system!r}; expected one of {SYSTEMS}")
+        from radtherm.plant3d.info import system_keys
+
+        keys = system_keys(system, self.cfg)
+        ix.select(keys)
+        return keys
+
+    def card_history(self) -> dict[str, tuple[float, ...]]:
+        """Sparkline series of the selected card's values."""
+        if self.history is None or self.state is None or self.interaction is None:
+            return {}
+        keys = self.interaction.selected[:1]
+        if not keys:
+            return {}
+        return {v.key: self.history.series(v.key) for v in self.card(keys[0]).values}
+
+    def set_xray(self, on: bool) -> None:
+        """See-through outer shells.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        self._need_interaction().set_xray(on)
+
+    @property
+    def xray(self) -> bool:
+        """Whether x-ray is on."""
+        return self.interaction is not None and self.interaction.xray
+
+    def has_cutaway(self, key: str) -> bool:
+        """The part can be shown cut open (False when closed)."""
+        return self.interaction is not None and self.interaction.has_cutaway(key)
+
+    def is_cut(self, key: str) -> bool:
+        """The part is shown cut open."""
+        return self.interaction is not None and key in self.interaction.cut
+
+    def set_cutaway(self, key: str, on: bool) -> bool:
+        """Show a part cut open or whole; False if it has no cutaway.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        return self._need_interaction().set_cutaway(key, on)
+
+    def focus(self, key: str, *, animate: bool = True) -> Pose | None:
+        """Fly the camera to frame a part (orbit mode); returns the target pose.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        ix = self._need_interaction()
+        _, nav = self._need_open()
+        pose = ix.focus_pose(key, nav.pose)
+        if pose is None:
+            return None
+        if nav.mode == "walk":
+            nav.mode = "orbit"
+        if animate:
+            nav.go_to(pose)
+        else:
+            nav.jump_to(pose)
+        self._show_pose(nav.pose)
+        return pose
+
+    def take_pointer(self) -> tuple[tuple[float, float] | None, tuple[float, float] | None]:
+        """Click and pointer position in the Panda3D window (−1 … 1, y up); mirror mode: None."""
+        if self._panda_input is None:
+            return None, None
+        return self._panda_input.take_click(), self._panda_input.pointer()
+
+    def show_labels(
+        self, on: bool, label_w: float = LABEL_W_PX, label_h: float = LABEL_H_PX
+    ) -> int:
+        """Draw (or clear) callout labels for the current zone's major parts; returns the count.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        from radtherm.plant3d.info import zone_label_keys
+
+        ix = self._need_interaction()
+        shown = (
+            self.callouts(list(zone_label_keys(self.zone, self.cfg)), label_w, label_h)
+            if on
+            else []
+        )
+        ix.draw_callouts(shown)
+        return len(shown)
+
+    def callouts(self, keys: list[str], label_w: float, label_h: float) -> list[Callout]:
+        """Non-overlapping labels with leader lines for parts, in view pixels.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        from radtherm.plant3d.callouts import layout_callouts
+        from radtherm.plant3d.info import pickable
+
+        ix = self._need_interaction()
+        titles = {k: pickable(k, self.cfg).title for k in keys}
+        win = ix.base.win
+        anchors = ix.anchors(keys, titles)
+        return layout_callouts(anchors, win.getXSize(), win.getYSize(), label_w, label_h)
 
     def step(self) -> None:
         """Render one frame (no-op when closed)."""
@@ -524,6 +725,11 @@ class PlantView3D:
             self._panda_input.close()
             self._panda_input = None
         self.nav = None
+        if self.interaction is not None:
+            self.interaction.destroy()
+            self.interaction = None
+        self.history = None
+        self.state = None
         if self.world is not None:
             self.world.destroy()
             self.world = None

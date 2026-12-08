@@ -18,6 +18,8 @@ __all__ = ["PandaInput"]
 
 NAV_KEYS = ("w", "a", "s", "d", "q", "e", "c")
 _WHEEL_EVENTS = {"wheel_up": 1.0, "wheel_down": -1.0}
+CLICK_SLOP = 0.01
+"""Largest pointer travel (normalised units) between press and release for a click."""
 
 
 class PandaInput:
@@ -31,6 +33,36 @@ class PandaInput:
         for name, notch in _WHEEL_EVENTS.items():
             base.accept(name, self._on_wheel, [notch])
         base.accept("space", self._on_jump)
+        self._press: tuple[float, float] | None = None
+        self._click: tuple[float, float] | None = None
+        base.accept("mouse1", self._on_press)
+        base.accept("mouse1-up", self._on_release)
+
+    def pointer(self) -> tuple[float, float] | None:
+        """Mouse position in the window (−1 … 1, y up), or None outside it."""
+        mw = getattr(self.base, "mouseWatcherNode", None)
+        if mw is None or not mw.hasMouse():
+            return None
+        m = mw.getMouse()
+        return float(m.getX()), float(m.getY())
+
+    def _on_press(self) -> None:
+        self._press = self.pointer()
+
+    def _on_release(self) -> None:
+        up, down = self.pointer(), self._press
+        if (
+            down is not None
+            and up is not None
+            and max(abs(up[0] - down[0]), abs(up[1] - down[1])) <= CLICK_SLOP
+        ):
+            self._click = up
+        self._press = None
+
+    def take_click(self) -> tuple[float, float] | None:
+        """The last click (normalised, y up) since the previous call, if any."""
+        click, self._click = self._click, None
+        return click
 
     def _on_wheel(self, notch: float) -> None:
         self._wheel += notch
@@ -39,8 +71,8 @@ class PandaInput:
         self._jump = True
 
     def close(self) -> None:
-        """Stop listening for the wheel and jump events."""
-        for name in (*_WHEEL_EVENTS, "space"):
+        """Stop listening for the wheel, jump and click events."""
+        for name in (*_WHEEL_EVENTS, "space", "mouse1", "mouse1-up"):
             self.base.ignore(name)
 
     def take(self) -> NavInput:
