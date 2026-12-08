@@ -7,6 +7,50 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-08
+
+The Power Plant add-on: a generic, simplified 4-loop PWR around the v1 fuel channel. Educational
+only; lumped parameters; it replicates no real plant and is not for operator training or safety
+analysis. Plant checks PV1–PV10 are numerical verification, not experimental validation.
+
+### Added
+- Plant model (`radtherm.plant`): point kinetics with 6 or 1 delayed groups (eq. P1–P2), rod-bank
+  S-curve worth and Doppler / moderator feedback (P3), Way–Wigner decay heat fitted with
+  exponential groups (P4), lumped core (P5–P6), 4 RCS loops with pumps and coastdown (P7–P8),
+  pressurizer (P9), steam generators with level swell (P10), turbine-generator (P11), condenser
+  (P12), feedwater and steam dump; linearly implicit fixed-step integrator (Δt = 20 ms).
+- Simplified control (rods on the T_avg program, pressurizer pressure, SG level, load), protection
+  trips with first-out, and an annunciator (latch, acknowledge, reset).
+- The v1 fuel-channel solver as the plant's hot rod through a new `tabulated` transient scenario
+  (ADR-0002); it freezes, with a reason, if the rod leaves the single-phase model.
+- Plant runtime on a worker thread with a command queue and a state bus; nine TOML scenarios
+  with trend checks; `radtherm plant run` CLI with CSV output.
+- Plant verification PV1–PV10 (`tests/plant/verification/`) and a generated report
+  (`docs/plant/verification_report.md`).
+- Power Plant tab (ADR-0003) with Panda3D embedded in Qt, or mirrored off-screen (ADR-0004):
+  assets generated as code with three LODs and PBR materials; site, containment, vessel cutaway
+  with 193 instanced assemblies, fuel assembly 17×17, turbine hall and a 3D control room whose
+  wall display shows live values.
+- Navigation: orbit, fly and walk (with collision), teleports, breadcrumbs, minimap, **Enter fuel
+  rod** hand-off to the 3D rod view and back.
+- Interaction: picking with hover and selection, info cards with live values, sparklines and
+  "illustrative" badges, callout labels, x-ray, cutaways and system highlight.
+- Control room panel: operator console with confirmations, annunciator, mimic diagram, trends
+  (pyqtgraph), scenario panel, event log and a session log (CSV).
+- Guided tour with live captions and MP4 export.
+- Render quality presets (Low / Medium / High) with a GPU probe for Auto, kept in the settings;
+  a watermark with the plant disclaimer on every 3D frame (and in exported videos); a start-up
+  splash screen with both disclaimers.
+- Self-test steps for the plant: a short headless reactor-trip transient and the 3D plant view.
+- Documentation: `docs/plant/` (plan, progress, architecture, plant model, user guide,
+  verification report), ADR-0002 – ADR-0004.
+
+### Changed
+- New optional extra `[plant]` (panda3d, panda3d-simplepbr, panda3d-gltf, pyqtgraph); the
+  Windows build includes it. Without it, every v1 feature works and the Power Plant tab explains
+  what is missing.
+- The About dialog and the installer disclaimer carry the plant disclaimer.
+
 ## [1.0.0] - 2026-12-07
 
 First release: an educational desktop application for the thermal-hydraulics of one simplified
