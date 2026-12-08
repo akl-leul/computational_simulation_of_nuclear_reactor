@@ -47,6 +47,8 @@ LABEL_PAD_PX = 4.0
 LABEL_BOX_RGBA = (0.06, 0.08, 0.1, 0.78)
 LABEL_TEXT_RGBA = (0.95, 0.95, 0.92, 1.0)
 LEADER_RGBA = (0.95, 0.85, 0.45, 1.0)
+LABEL_BIN_BOX, LABEL_BIN_TEXT, LABEL_BIN_LEADER = 0, 1, 2
+"""Draw order of the callout parts (the text must come after its translucent box)."""
 
 
 class Interaction:
@@ -256,7 +258,11 @@ class Interaction:
         self.shown_callouts = list(callouts)
         if not callouts:
             return
-        self.overlay = self.base.pixel2d.attachNewNode("plant_callouts")
+        # own pixel frame: base.pixel2d keeps a stale scale in off-screen buffers
+        win = self.base.win
+        self.overlay = self.base.render2d.attachNewNode("plant_callouts")
+        self.overlay.setPos(-1.0, 0.0, 1.0)
+        self.overlay.setScale(2.0 / win.getXSize(), 1.0, 2.0 / win.getYSize())
         self.overlay.setTransparency(TransparencyAttrib.MAlpha)
         lines = LineSegs("leaders")
         lines.setThickness(1.5)
@@ -269,13 +275,15 @@ class Interaction:
             box.setFrame(c.left, c.left + c.width, -(c.top + c.height), -c.top)
             card = self.overlay.attachNewNode(box.generate())
             card.setColor(*LABEL_BOX_RGBA)
+            card.setBin("fixed", LABEL_BIN_BOX)
             text = TextNode(f"text_{c.key}")
             text.setText(c.text)
             text.setTextColor(*LABEL_TEXT_RGBA)
             t = self.overlay.attachNewNode(text)
             t.setScale(LABEL_TEXT_PX)
+            t.setBin("fixed", LABEL_BIN_TEXT)
             t.setPos(c.left + LABEL_PAD_PX, 0.0, -(c.top + c.height / 2.0 + LABEL_TEXT_PX / 3.0))
-        self.overlay.attachNewNode(lines.create())
+        self.overlay.attachNewNode(lines.create()).setBin("fixed", LABEL_BIN_LEADER)
 
     def destroy(self) -> None:
         """Remove the pick ray, labels and every tint, x-ray and cutaway."""

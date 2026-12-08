@@ -178,3 +178,20 @@ def test_view_tools_focus_xray_cutaway_labels_highlight(
     view.close()
     assert view.interaction is None and not view.xray and not view.has_cutaway("sg1")
     view.hover(None)  # no-op when closed
+
+
+def test_callout_overlay_is_in_window_pixels(view: PlantView3D) -> None:
+    from radtherm.plant3d.callouts import Callout
+
+    ix = _ix(view)
+    w, h = SIZE
+    c = Callout(
+        "vessel", "Vessel", w - 90.0, h - 30.0, 80.0, 20.0, ((w - 90.0, h - 20.0), (5.0, 5.0))
+    )
+    ix.draw_callouts([c])
+    assert ix.overlay is not None
+    lo, hi = ix.overlay.getTightBounds(view._engine.base.render2d)  # type: ignore[union-attr]
+    assert lo[0] >= -1.0 - 1e-6 and hi[0] <= 1.0 + 1e-6  # the right-hand label is inside
+    assert lo[2] >= -1.0 - 1e-6 and hi[2] <= 1.0 + 1e-6
+    ix.destroy()
+    assert ix.overlay is None
