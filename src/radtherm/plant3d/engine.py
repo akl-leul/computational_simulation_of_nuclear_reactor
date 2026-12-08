@@ -18,6 +18,8 @@ from __future__ import annotations
 import logging
 import time
 from collections import deque
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -44,7 +46,12 @@ multisamples 4
 textures-power-2 none
 notify-level-glgsg error
 notify-level-display error
+threading-model /Draw
 """
+# threading-model /Draw: Panda3D draws on its own thread, where its OpenGL context is the only
+# one and its window-message pump sees only its own windows. On the GUI thread, the VTK views
+# of the main window and Qt switch GL contexts and dispatch paints inside Panda's frame, which
+# produced "GL error 0x502" until Panda deactivated its renderer (the 3D view froze).
 _FRAME_HISTORY = 600
 _PBR_TASK = "simplepbr update"
 _PERCENTILE_P95 = 95.0
@@ -87,6 +94,35 @@ class FrameStats:
         return _MS_PER_S / self.p50_ms if self.p50_ms > 0.0 else 0.0
 
 
+class _ResizeablePipeFlags:
+    """``GraphicsPipe`` as ShowBase sees it, with off-screen buffers made resizeable."""
+
+    def __init__(self, real: Any) -> None:
+        self._real = real
+        self.BFRefuseWindow = real.BFRefuseWindow | real.BFResizeable
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._real, name)
+
+
+@contextmanager
+def _resizeable_buffers() -> Iterator[None]:
+    """Open ShowBase's off-screen buffer with ``BF_resizeable`` (ShowBase has no option for it).
+
+    The Qt mirror resizes its buffer with the layout instead of rebuilding the 3D world.
+    """
+    import importlib
+
+    showbase_module: Any = importlib.import_module("direct.showbase.ShowBase")
+
+    real = showbase_module.GraphicsPipe
+    showbase_module.GraphicsPipe = _ResizeablePipeFlags(real)
+    try:
+        yield
+    finally:
+        showbase_module.GraphicsPipe = real
+
+
 class Engine:
     """Wrapper around the process's ShowBase. Use :func:`get_engine`."""
 
@@ -104,6 +140,7 @@ class Engine:
         self._busy = False
         self.watermark_text = ""
         self._watermark: Any = None
+        self._ram_frame: Any = None
 
     # -- window ---------------------------------------------------------------------------
     @property
@@ -151,9 +188,19 @@ class Engine:
         elif mode == "window":
             props.setTitle("RADTHERM — Power Plant")
         kind = "offscreen" if mode == "offscreen" else "onscreen"
-        if not self.base.openDefaultWindow(props=props, type=kind) or self.base.win is None:
+        with _resizeable_buffers():
+            opened = self.base.openDefaultWindow(props=props, type=kind)
+        if not opened or self.base.win is None:
             raise PlantRuntimeError(f"the graphics driver refused a {mode} 3D window")
         self.base.disableMouse()
+        # the draw thread is pipelined: cycle once so the new target's display regions are
+        # visible to the app thread (simplepbr looks for the camera's region right away)
+        self.base.graphicsEngine.renderFrame()
+        self.base.graphicsEngine.syncFrame()
+        if mode == "offscreen":
+            # a buffer sends no window event, so ShowBase leaves the lens at whatever aspect the
+            # previous (possibly resized) buffer had: set it from this buffer's size
+            self.base.camLens.setAspectRatio(width / height)
         if msaa:
             from panda3d.core import AntialiasAttrib
 
@@ -179,6 +226,11 @@ class Engine:
                     f"(camera {self.base.cam}, display regions {regions})"
                 ) from exc
             use_shadows = shadows
+        if mode == "offscreen":  # every frame is copied to RAM by the driver (see frame_bgra)
+            from panda3d.core import GraphicsOutput, Texture
+
+            self._ram_frame = Texture("plant_frame")
+            self.base.win.addRenderTexture(self._ram_frame, GraphicsOutput.RTMCopyRam)
         gsg = self.base.win.getGsg()
         self.info = EngineInfo(
             mode=mode,
@@ -236,15 +288,27 @@ class Engine:
         self._watermark = node
 
     def resize(self, size: tuple[int, int]) -> None:
-        """Follow the host widget's size (embedded / own window)."""
+        """Follow the host widget's size (an off-screen buffer is resized in place)."""
+        from dataclasses import replace
+
         from panda3d.core import WindowProperties
 
-        if not self.is_open or self.info is None or self.info.mode == "offscreen":
+        if not self.is_open or self.info is None:
             return
         width, height = max(1, int(size[0])), max(1, int(size[1]))
-        props = WindowProperties()
-        props.setSize(width, height)
-        self.base.win.requestProperties(props)
+        if (width, height) == self.info.size:
+            return
+        if self.info.mode == "offscreen":
+            self.base.win.setSize(width, height)
+            # ShowBase's window-event handler expects a window, so do its two jobs here
+            self.base.camLens.setAspectRatio(width / height)
+            if self.pipeline is not None:
+                self.pipeline._filtermgr.resizeBuffers()
+        else:
+            props = WindowProperties()
+            props.setSize(width, height)
+            self.base.win.requestProperties(props)
+        self.info = replace(self.info, size=(width, height))
         self._draw_watermark((width, height))
 
     def close(self) -> None:
@@ -270,8 +334,17 @@ class Engine:
             self.base.closeWindow(self.base.win)
             self.base.win = None
             self.base.graphicsEngine.renderFrame()
+            self.base.graphicsEngine.syncFrame()  # the draw thread has really closed it
+            # with the draw thread, closeWindow cannot tell which cameras belonged to the window
+            # (their display regions are already gone in its stage) and keeps them; drop them,
+            # or the next window's camera is not ``base.cam`` and simplepbr finds no region
+            for cam in list(self.base.camList):
+                cam.removeNode()
+            self.base.camList = []
+            self.base.cam = None  # makeCamera adopts the next window's camera as base.cam
         self.pipeline = None
         self.info = None
+        self._ram_frame = None
         self._frame_times.clear()
         self._last = None
 
@@ -287,6 +360,8 @@ class Engine:
         self._busy = True
         try:
             self.base.taskMgr.step()
+            # wait for the draw thread: the frame read back next shows this step's scene
+            self.base.graphicsEngine.syncFrame()
         finally:
             self._busy = False
         now = time.perf_counter()
@@ -334,6 +409,28 @@ class Engine:
         data = np.frombuffer(tex.getRamImageAs("RGB"), dtype=np.uint8)
         h, w = tex.getYSize(), tex.getXSize()
         return np.flipud(data.reshape(h, w, 3)).copy()
+
+    def frame_bgra(self) -> tuple[memoryview, int, int] | None:
+        """The last off-screen frame as raw 8-bit BGRA rows, **bottom row first**, and its size.
+
+        This is the fast path for the Qt mirror: the driver copies each frame to RAM as it is
+        rendered, so no extra read or conversion happens here (``frame_rgb`` converts and flips).
+
+        Returns:
+            None while there is no frame in RAM (before the first frame, and for a frame after
+            the buffer was resized): the mirror keeps its previous image.
+
+        Raises:
+            ExportError: If no off-screen view is open, or the frame is not 8-bit BGRA.
+        """
+        tex = self._ram_frame
+        if not self.is_open or tex is None:
+            raise ExportError("no off-screen 3D view is open")
+        if not tex.hasRamImage():
+            return None
+        if tex.getNumComponents() != 4 or tex.getComponentWidth() != 1:
+            raise ExportError("the 3D frame is not 8-bit BGRA")
+        return memoryview(tex.getRamImage()), tex.getXSize(), tex.getYSize()
 
     def screenshot(self, path: Path) -> Path:
         """Save the current frame as an image (format from the suffix); see :meth:`frame_rgb`.
