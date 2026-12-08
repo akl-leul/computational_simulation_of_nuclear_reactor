@@ -7,7 +7,8 @@ Reads the runtime's trend ring buffer (1 Hz, at least an hour). Display units: %
 from __future__ import annotations
 
 import pyqtgraph as pg
-from PySide6.QtWidgets import QVBoxLayout, QWidget
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QFrame, QScrollArea, QVBoxLayout, QWidget
 
 from radtherm.services.plant_controls import TrendSample
 from radtherm.utils.units import kelvin_to_celsius
@@ -49,8 +50,18 @@ class PlantTrends(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
-        lay = QVBoxLayout(self)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        inner = QWidget()
+        lay = QVBoxLayout(inner)
         lay.setContentsMargins(0, 0, 0, 0)
+        # the stacked plots scroll inside the page, so they never force the tab's height
+        self.scroll_area = QScrollArea()
+        self.scroll_area.setWidget(inner)
+        self.scroll_area.setWidgetResizable(True)
+        self.scroll_area.setFrameShape(QFrame.Shape.NoFrame)
+        self.scroll_area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer.addWidget(self.scroll_area)
         self.plots: dict[str, pg.PlotWidget] = {}
         self.curves: dict[str, pg.PlotDataItem] = {}
         first: pg.PlotWidget | None = None

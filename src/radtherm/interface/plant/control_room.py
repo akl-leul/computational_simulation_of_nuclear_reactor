@@ -10,8 +10,16 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Protocol
 
-from PySide6.QtCore import Signal
-from PySide6.QtWidgets import QFileDialog, QPushButton, QTabWidget, QVBoxLayout, QWidget
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QFileDialog,
+    QFrame,
+    QPushButton,
+    QScrollArea,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
+)
 
 from radtherm.interface.plant.annunciator_panel import AnnunciatorPanel
 from radtherm.interface.plant.console import OperatorConsole
@@ -36,6 +44,16 @@ class SessionLike(Protocol):
     def events(self) -> list[tuple[float, str]]: ...  # noqa: D102
 
     def write_log(self, out_dir: Path) -> list[Path]: ...  # noqa: D102
+
+
+def _scrolling(page: QWidget) -> QScrollArea:
+    """``page`` in a vertical scroll area, so a short panel never clips its controls."""
+    area = QScrollArea()
+    area.setWidget(page)
+    area.setWidgetResizable(True)
+    area.setFrameShape(QFrame.Shape.NoFrame)
+    area.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+    return area
 
 
 class ControlRoomPanel(QWidget):
@@ -72,7 +90,14 @@ class ControlRoomPanel(QWidget):
         self.tabs = QTabWidget()
         for title, page in zip(
             TAB_TITLES,
-            (self.console, self.annunciator, self.mimic, self.trends, self.scenarios, log_page),
+            (
+                _scrolling(self.console),
+                _scrolling(self.annunciator),
+                self.mimic,
+                self.trends,
+                _scrolling(self.scenarios),
+                log_page,
+            ),
             strict=True,
         ):
             self.tabs.addTab(page, title)

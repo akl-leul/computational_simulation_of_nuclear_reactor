@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import pytest
+from PySide6.QtGui import QPixmap
 from pytestqt.qtbot import QtBot
 
 from radtherm.interface.main_window import TAB_PLANT, MainWindow
@@ -218,6 +219,10 @@ def test_mirror_click_outside_the_picture_is_ignored(
     window: MainWindow, qtbot: QtBot, _panda: None
 ) -> None:
     tab = _open_plant(window, qtbot)
+    qtbot.waitUntil(
+        lambda: tab.mirror.pixmap() is not None and not tab.mirror.pixmap().isNull(),
+        timeout=FRAME_TIMEOUT_MS,
+    )  # a picture to map clicks onto
     assert tab._mirror_ndc(None) is None
     assert tab._mirror_ndc((-50.0, -50.0)) is None
     assert tab._mirror_ndc((tab.mirror.width() / 2, tab.mirror.height() / 2)) == (
@@ -328,3 +333,52 @@ def test_quality_choice_is_saved_and_reopens_the_view(
     qtbot.waitUntil(lambda: tab.view3d.stats() is not None and tab.view3d.stats().frames > 1)
     tab._show_status()
     assert f"· {wanted} ·" in tab.status.text()
+
+
+def test_full_screen_shows_the_frames_in_its_own_window(
+    window: MainWindow, qtbot: QtBot, _panda: None
+) -> None:
+    tab = _open_plant(window, qtbot)
+    assert tab.full_button.isEnabled()
+    home = tab.mirror.parentWidget()
+    tab.full_button.setChecked(True)
+    assert tab.is_full_screen and tab.full_window is not None and tab.full_window.isVisible()
+    assert tab.view_label is tab.full_mirror and tab.full_mirror is not None
+    assert tab.full_mirror.window() is tab.full_window
+    assert tab.mirror.parentWidget() is home  # nothing of the tab is moved
+    full = tab.full_mirror
+    full.setPixmap(QPixmap())  # forget the copied picture: the next frames must land here
+    qtbot.waitUntil(
+        lambda: full.pixmap() is not None and not full.pixmap().isNull(), timeout=FRAME_TIMEOUT_MS
+    )
+    view = tab.view3d
+    qtbot.waitUntil(
+        lambda: view.info is not None and view.info.size == tab._mirror_size(),
+        timeout=FRAME_TIMEOUT_MS,
+    )
+    tab.set_full_screen(False)  # what Esc / F11 / the Exit button do
+    assert not tab.is_full_screen and not tab.full_button.isChecked()
+    assert tab.view_label is tab.mirror and not tab.full_window.isVisible()
+    tab.full_button.setChecked(True)
+    tab.full_window.close()  # closing the window also leaves full screen
+    qtbot.waitUntil(lambda: not tab.is_full_screen)
+    tab.full_button.setChecked(True)
+    tab.stop()  # stopping leaves full screen
+    assert not tab.is_full_screen and not tab.full_button.isEnabled()
+    tab.set_full_screen(True)  # no mirrored view: nothing happens
+    assert not tab.is_full_screen
+
+
+def test_mirror_frame_is_opaque(window: MainWindow, qtbot: QtBot, _panda: None) -> None:
+    from PySide6.QtGui import QImage
+
+    tab = _open_plant(window, qtbot)
+    qtbot.waitUntil(lambda: tab.mirror.pixmap() is not None and not tab.mirror.pixmap().isNull())
+    image = tab.mirror.pixmap().toImage()
+    assert not image.hasAlphaChannel() or image.format() == QImage.Format.Format_RGB32
+
+
+def test_tab_fits_a_small_window(window: MainWindow, qtbot: QtBot, _panda: None) -> None:
+    tab = _open_plant(window, qtbot)
+    assert tab.control_room is not None
+    assert tab.minimumSizeHint().height() < 700  # the long pages scroll instead of clipping

@@ -3,9 +3,12 @@
 The 3D engine starts the first time the tab is shown, so the v1 tabs and tests never pay for it.
 Three ways to show it, tried in this order:
 
-* **embedded**: Panda3D draws into a native child widget (``winId``) on a real desktop;
-* **mirror**: Panda3D renders off-screen and each frame is copied into a ``QLabel``. This is used
-  on Qt's ``offscreen`` / ``minimal`` platforms (tests, CI) and if embedding fails;
+* **mirror** (the default): Panda3D renders off-screen and the driver copies each frame to RAM;
+  the frame is shown, scaled to fit, in a ``QLabel``. It works on every platform, follows the
+  layout (the buffer is resized in place) and renders at the quality preset's render scale;
+* **embedded** (``RADTHERM_PLANT_EMBED=1``): Panda3D draws into a native child widget
+  (``winId``). On some Windows / Qt set-ups the child window stays black although Panda3D
+  renders (seen on Windows 11, Qt 6.12, Iris Xe), so it is opt-in, with mirror as fallback;
 * **window**: Panda3D's own window (Plant → Open in separate window).
 
 A ``QTimer`` drives the frames; it stops while the tab is hidden.
@@ -21,12 +24,13 @@ from __future__ import annotations
 
 import logging
 import math
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer, Signal
 from PySide6.QtGui import (
     QAction,
     QGuiApplication,
@@ -39,12 +43,14 @@ from PySide6.QtGui import (
     QShowEvent,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QComboBox,
     QFileDialog,
     QHBoxLayout,
     QLabel,
     QMenu,
     QPushButton,
+    QSizePolicy,
     QSplitter,
     QToolButton,
     QVBoxLayout,
@@ -60,6 +66,7 @@ from radtherm.services.plant_service import (
     NAV_MODES,
     PLANT_DISCLAIMER,
     QUALITY_NAMES,
+    QUALITY_PRESETS,
     SYSTEMS,
     PlantSession,
     PlantView3D,
@@ -103,6 +110,8 @@ HOVER_EVERY_FRAMES = 6
 """Hover picking runs every this many frames (a ray cast against the whole plant)."""
 CARD_REFRESH_FRAMES = 10
 """The info card's live values refresh every this many frames."""
+VIEW_SHARE = 0.62
+"""Share of the tab's height the 3D view gets when the control room first opens."""
 CONTROL_REFRESH_FRAMES = 15
 """The control-room views (console, alarms, mimic, trends, log) refresh every this many frames."""
 ZONE_TITLES = {
@@ -115,9 +124,24 @@ ZONE_TITLES = {
 }
 
 
+EMBED_ENV = "RADTHERM_PLANT_EMBED"
+"""Set to 1 to try the embedded native window first (mirror is the default)."""
+MIRROR_RESIZE_MS = 120
+"""The off-screen buffer follows the view's size this long after the last resize."""
+
+
+FULL_EXIT_KEY = "Esc"
+"""Key that leaves the full-screen 3D view."""
+
+
 def uses_mirror() -> bool:
-    """Whether the Qt platform cannot host a native child window (tests, CI)."""
-    return QGuiApplication.platformName() in _HEADLESS_PLATFORMS
+    """Whether the view starts in mirror mode.
+
+    Always, unless ``RADTHERM_PLANT_EMBED=1`` on a platform that can host a native child window.
+    """
+    if QGuiApplication.platformName() in _HEADLESS_PLATFORMS:
+        return True
+    return os.environ.get(EMBED_ENV, "") != "1"
 
 
 class _NativeHost(QWidget):
@@ -198,15 +222,23 @@ class PlantTab(QWidget):
         top.addWidget(self.banner, 1)
         top.addWidget(self.quality_box)
         top.addWidget(self.window_button)
+        self.full_button = QPushButton("Full screen")
+        self.full_button.setCheckable(True)
+        self.full_button.setEnabled(False)  # on while the mirrored view runs
+        self.full_button.setToolTip(f"Show the 3D view full screen ({FULL_EXIT_KEY} to leave)")
+        self.full_button.toggled.connect(self.set_full_screen)
+        top.addWidget(self.full_button)
+        self.full_window: QWidget | None = None
+        self._full_on = False
 
         self.host = _NativeHost()
-        self.mirror = QLabel()
-        self.mirror.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.mirror.setMinimumSize(*_MIN_VIEW_PX)
-        self.mirror.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
-        self.mirror.setMouseTracking(True)
         self.nav_input = NavInputCollector(self)
-        self.mirror.installEventFilter(self.nav_input)
+        self.mirror = self._make_view_label()
+        self.full_mirror: QLabel | None = None  # the full-screen window's own picture
+        self._mirror_resize = QTimer(self)
+        self._mirror_resize.setSingleShot(True)
+        self._mirror_resize.setInterval(MIRROR_RESIZE_MS)
+        self._mirror_resize.timeout.connect(self._follow_mirror_size)
 
         self.mode_box = QComboBox()
         for m in NAV_MODES:
@@ -296,11 +328,12 @@ class PlantTab(QWidget):
         side.addWidget(self.card)
         side.addStretch(1)
         view.addLayout(side)
-        view_box = QWidget()
-        view_box.setLayout(view)
+        self.view_box = QWidget()
+        self.view_box.setLayout(view)
         self.splitter = QSplitter(Qt.Orientation.Vertical)
-        self.splitter.addWidget(view_box)
+        self.splitter.addWidget(self.view_box)
         self.splitter.setChildrenCollapsible(False)
+        self._layout = lay
         lay.addWidget(self.splitter, 1)
         lay.addWidget(self.status)
         self.host.hide()
@@ -335,6 +368,7 @@ class PlantTab(QWidget):
             self._probe_quality()
             self._start_session()
             self.nav_bar.setEnabled(True)
+            self.full_button.setEnabled(self.mode == "mirror")
             self._sync_nav()
             self.timer.setInterval(self.view3d.quality.frame_interval_ms)
             self.timer.start()
@@ -396,8 +430,10 @@ class PlantTab(QWidget):
             self.failure = f"{mode}: {exc}"
             _log.warning("3D plant view (%s) failed to reopen: %s", mode, exc)
             self.view3d.close()
+            self.set_full_screen(False)
             self.mode = None
             self.nav_bar.setEnabled(False)
+            self.full_button.setEnabled(False)
             self.message.setText(f"The 3D plant view could not restart. {self.failure}")
             self.message.show()
             return
@@ -424,12 +460,30 @@ class PlantTab(QWidget):
             )
         elif mode == "mirror":
             self.view3d.open(
-                "offscreen", self._size(self.mirror), work_dir=self.work_dir, quality=quality
+                "offscreen", self._mirror_size(quality), work_dir=self.work_dir, quality=quality
             )
         else:
             self.view3d.open("window", (1280, 720), work_dir=self.work_dir, quality=quality)
             self.message.setText("The 3D plant is open in its own window.")
             self.message.show()
+
+    def _mirror_size(self, quality: QualityName | None = None) -> tuple[int, int]:
+        """The off-screen buffer size: the view's physical pixels × the render scale."""
+        scale = QUALITY_PRESETS[quality or self.view3d.quality.name].render_scale
+        w, h = self._size(self.view_label)
+        return max(1, round(w * scale)), max(1, round(h * scale))
+
+    def _follow_mirror_size(self) -> None:
+        if self.mode == "mirror" and self.view3d.is_open:
+            self.view3d.resize(self._mirror_size())
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Resize the off-screen buffer (debounced) when the mirror view changes size."""
+        if watched is self.full_window and event.type() == QEvent.Type.Close:
+            QTimer.singleShot(0, self._leave_full_screen)
+        if watched is self.view_label and event.type() == QEvent.Type.Resize:
+            self._mirror_resize.start()
+        return False
 
     @staticmethod
     def _size(widget: QWidget) -> tuple[int, int]:
@@ -452,11 +506,88 @@ class PlantTab(QWidget):
             self.splitter.addWidget(self.control_room)
             self.splitter.setStretchFactor(0, 3)
             self.splitter.setStretchFactor(1, 2)
+            total = max(self.splitter.height(), 1)
+            self.splitter.setSizes([round(total * VIEW_SHARE), round(total * (1 - VIEW_SHARE))])
         self.card.mimic_button.setEnabled(True)
         self.card.mimic_button.setToolTip("Highlight this part on the mimic diagram")
 
+    # -- full screen --------------------------------------------------------------------------
+    def _make_view_label(self) -> QLabel:
+        """A label that shows the mirrored frames and feeds mouse/keys to the navigation."""
+        label = QLabel()
+        label.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        label.setMinimumSize(*_MIN_VIEW_PX)
+        label.setScaledContents(True)  # the frame fills the view (same aspect ratio)
+        label.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        label.setFocusPolicy(Qt.FocusPolicy.ClickFocus)
+        label.setMouseTracking(True)
+        label.installEventFilter(self.nav_input)
+        label.installEventFilter(self)
+        return label
+
+    @property
+    def view_label(self) -> QLabel:
+        """The label that shows the frames now: the full-screen one while full screen is on."""
+        if self._full_on and self.full_mirror is not None:
+            return self.full_mirror
+        return self.mirror
+
+    @property
+    def is_full_screen(self) -> bool:
+        """True while the 3D view is shown in its own full-screen window."""
+        return self._full_on
+
+    def _make_full_window(self) -> QWidget:
+        # The tab's own widgets are not moved: the native 3D host makes them native windows,
+        # which Windows does not repaint in another top-level window. The full-screen window
+        # has its own label for the same off-screen frames. It is owned by the tab (still a
+        # separate top-level window) and reused, so it never outlives the tab.
+        win = QWidget(self, Qt.WindowType.Window)
+        win.setWindowTitle("RADTHERM — power plant 3D (educational)")
+        exit_button = QPushButton(f"Exit full screen ({FULL_EXIT_KEY})")
+        exit_button.clicked.connect(self._leave_full_screen)
+        bar = QHBoxLayout()
+        bar.addWidget(QLabel(PLANT_DISCLAIMER), 1)
+        bar.addWidget(exit_button)
+        self.full_mirror = self._make_view_label()
+        box = QVBoxLayout(win)
+        box.setContentsMargins(4, 4, 4, 4)
+        box.addLayout(bar)
+        box.addWidget(self.full_mirror, 1)
+        for key in (FULL_EXIT_KEY, "F11"):
+            QShortcut(QKeySequence(key), win).activated.connect(self._leave_full_screen)
+        win.installEventFilter(self)
+        return win
+
+    def _leave_full_screen(self) -> None:
+        self.set_full_screen(False)
+
+    def set_full_screen(self, on: bool) -> None:
+        """Show the 3D view in a full-screen window (mirror mode only), or leave it."""
+        on = on and self.mode == "mirror"
+        if on != self._full_on:
+            self._full_on = on
+            self.nav_input.clear()
+            if on:
+                if self.full_window is None:
+                    self.full_window = self._make_full_window()
+                current = self.mirror.pixmap()
+                if self.full_mirror is not None and current is not None:
+                    self.full_mirror.setPixmap(current)
+                self.full_window.showFullScreen()
+                self.full_window.activateWindow()
+                self.view_label.setFocus()
+            elif self.full_window is not None:
+                self.full_window.hide()
+            self._follow_mirror_size()
+        self.full_button.blockSignals(True)
+        self.full_button.setChecked(self._full_on)
+        self.full_button.blockSignals(False)
+
     def stop(self) -> None:
         """Stop the frames and the plant, and close the 3D view."""
+        self.set_full_screen(False)
+        self.full_button.setEnabled(False)
         self.timer.stop()
         self.nav_bar.setEnabled(False)
         self._reset_view_controls()
@@ -503,6 +634,10 @@ class PlantTab(QWidget):
             self.failure = str(exc)
             self.message.setText(f"The 3D plant view stopped: {exc}")
             self.message.show()
+            return
+        except KeyboardInterrupt:  # Ctrl+C in the terminal: Panda raises it inside a frame
+            self.timer.stop()
+            QApplication.quit()
             return
         self._frames += 1
         if self._frames % STATS_INTERVAL_FRAMES == 0:
@@ -563,13 +698,11 @@ class PlantTab(QWidget):
     # -- interaction (M8) ---------------------------------------------------------------------
     def _mirror_ndc(self, pos: tuple[float, float] | None) -> tuple[float, float] | None:
         """Mirror-label pixel → view point (−1 … 1, y up), None outside the picture."""
-        pix = self.mirror.pixmap()
+        pix = self.view_label.pixmap()
         if pos is None or pix is None or pix.isNull():
             return None
-        ratio = pix.devicePixelRatio() or 1.0
-        w, h = pix.width() / ratio, pix.height() / ratio
-        ox, oy = (self.mirror.width() - w) / 2.0, (self.mirror.height() - h) / 2.0
-        nx, ny = 2.0 * (pos[0] - ox) / w - 1.0, 1.0 - 2.0 * (pos[1] - oy) / h
+        w, h = max(self.view_label.width(), 1), max(self.view_label.height(), 1)  # scaled to fill
+        nx, ny = 2.0 * pos[0] / w - 1.0, 1.0 - 2.0 * pos[1] / h
         return (nx, ny) if abs(nx) <= 1.0 and abs(ny) <= 1.0 else None
 
     def _pointer(self) -> None:
@@ -641,7 +774,7 @@ class PlantTab(QWidget):
         mode = self.mode_box.currentData()
         if self.view3d.is_open and mode != self.view3d.nav_mode:
             self.view3d.set_nav_mode(mode)
-            self.mirror.setFocus()
+            self.view_label.setFocus()
 
     def teleport(self, name: str) -> None:
         """Jump to a place of the teleport menu."""
@@ -701,10 +834,13 @@ class PlantTab(QWidget):
             self.crumb_buttons.append(b)
 
     def _mirror_frame(self) -> None:
-        rgb = self.view3d.frame_rgb()
-        h, w, _ = rgb.shape
-        image = QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
-        self.mirror.setPixmap(QPixmap.fromImage(image))
+        frame = self.view3d.frame_bgra()
+        if frame is None:  # just resized: keep the previous image for this frame
+            return
+        data, w, h = frame
+        # BGRA bytes are Qt's ARGB32 on little-endian machines; rows come bottom first
+        image = QImage(data, w, h, 4 * w, QImage.Format.Format_RGB32)
+        self.view_label.setPixmap(QPixmap.fromImage(image.flipped(Qt.Orientation.Vertical)))
 
     def _show_status(self) -> None:
         info = self.view3d.info
