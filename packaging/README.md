@@ -36,12 +36,12 @@ To build only one piece:
 ```powershell
 pyinstaller --noconfirm --clean packaging/radtherm.spec
 python scripts/check_frozen_build.py --app-dir dist/RADTHERM
-iscc /DAppVersion=1.0.0 packaging\installer.iss
+iscc /DAppVersion=2.0.0 packaging\installer.iss
 ```
 
 ## Release on GitHub
 
-Pushing a tag `v<version>` (for example `v1.0.0`) runs `.github/workflows/release.yml` on a
+Pushing a tag `v<version>` (for example `v2.0.0`) runs `.github/workflows/release.yml` on a
 Windows runner. It checks that the tag matches `radtherm.__version__`, runs the quality gates,
 runs `scripts/build_release.py --ci`, and publishes a GitHub Release with the installer and the
 CHANGELOG section for that version.

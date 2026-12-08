@@ -10,7 +10,7 @@
 import sys
 from pathlib import Path
 
-from PyInstaller.utils.hooks import collect_data_files, collect_submodules
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 from PyInstaller.utils.win32.versioninfo import (
     FixedFileInfo,
     StringFileInfo,
@@ -27,7 +27,7 @@ from radtherm.version import __version__  # noqa: E402
 
 ICON = str(ROOT / "packaging" / "assets" / "radtherm.ico")
 COMPANY = "RADTHERM Group 3, Shaggar Institute of Technology"
-DESCRIPTION = "RADTHERM - educational PWR fuel-channel thermal-hydraulics"
+DESCRIPTION = "RADTHERM - educational PWR fuel-channel and power-plant thermal-hydraulics"
 
 datas = [
     (str(ROOT / "configs"), "configs"),
@@ -36,6 +36,11 @@ datas = [
 ]
 datas += collect_data_files("pyvista")
 datas += collect_data_files("imageio_ffmpeg", includes=["binaries/*"])
+# Power Plant add-on (v2.0): Panda3D loads its display module (pandagl) and Config.prc at run
+# time; simplepbr reads its GLSL shaders from package data.
+datas += collect_data_files("panda3d")
+datas += collect_data_files("simplepbr")
+binaries = collect_dynamic_libs("panda3d")
 
 hiddenimports = [
     # VTK modules PyVista / pyvistaqt load lazily (rendering, interaction, fonts, image IO).
@@ -68,8 +73,16 @@ hiddenimports = [
     "platformdirs.windows",
     "scipy.sparse.linalg",
     "scipy.special",
+    # splash screen icon
+    "PySide6.QtSvg",
 ]
 hiddenimports += collect_submodules("radtherm")
+# Power Plant add-on: Panda3D (direct = ShowBase / task manager), simplepbr, glTF loader, trends
+hiddenimports += collect_submodules("panda3d")
+hiddenimports += collect_submodules("direct")
+hiddenimports += collect_submodules("simplepbr")
+hiddenimports += collect_submodules("gltf")
+hiddenimports += collect_submodules("pyqtgraph")
 
 excludes = [
     "tkinter",
@@ -126,6 +139,7 @@ def analysis(script):
     return Analysis(
         [str(ROOT / "packaging" / script)],
         pathex=[str(ROOT / "src")],
+        binaries=binaries,
         datas=datas,
         hiddenimports=hiddenimports,
         excludes=excludes,

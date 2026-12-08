@@ -1,6 +1,6 @@
 # RADTHERM User Manual
 
-Version 1.0.0 · Group 3, Department of Nuclear Engineering, Shaggar Institute of Technology
+Version 2.0.0 · Group 3, Department of Nuclear Engineering, Shaggar Institute of Technology
 
 > ⚠️ **Educational use only.** RADTHERM is a teaching tool. It is **not** for licensing, safety
 > qualification or operational decisions. Its models are *numerically verified* against

@@ -1,10 +1,10 @@
 ; Inno Setup 6 script for the RADTHERM Windows installer.
 ; Build: python scripts/build_release.py   (passes /DAppVersion=<radtherm.__version__>)
-; or:    iscc /DAppVersion=1.0.0 packaging\installer.iss   (after the PyInstaller build)
+; or:    iscc /DAppVersion=2.0.0 packaging\installer.iss   (after the PyInstaller build)
 ; Input: dist\RADTHERM\ (one-folder build). Output: dist\installer\RADTHERM-Setup-<version>.exe
 
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "2.0.0"
 #endif
 #define AppName "RADTHERM"
 #define AppPublisher "RADTHERM Group 3, Shaggar Institute of Technology"
