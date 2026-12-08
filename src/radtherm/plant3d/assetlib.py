@@ -55,6 +55,22 @@ __all__ = [
 ]
 
 LEVELS = 3
+
+# Sizes shared by the meshes and the walk colliders (layout.walk_world), metres.
+SITE_PAD_SIZE = (360.0, 260.0)
+SITE_PAD_CENTRE = (20.0, 0.0)
+CONTAINMENT_R = 22.0
+CONTAINMENT_WALL = 1.2
+CONTAINMENT_CYL_H = 46.0
+BUILDING_SIZES = {
+    "turbine_hall": (90.0, 36.0, 30.0),
+    "auxiliary_building": (50.0, 30.0, 22.0),
+    "fuel_building": (40.0, 22.0, 26.0),
+}
+"""Length (local x), width (local y), wall height."""
+TOWER_BASE_R = 50.0
+TOWER_H = 140.0
+CONDENSER_SIZE = (10.0, 7.0, 6.0)
 """Levels of detail per asset (LOD0 finest)."""
 CUT_START_DEG = 295.0
 CUT_SWEEP_DEG = 270.0
@@ -174,7 +190,7 @@ def terrain(d: int) -> list[MeshNode]:
     pad = np.clip((r - 180.0) / 80.0, 0.0, 1.0)  # flat inside 180 m, blends out by 260 m
     p = Parts()
     p.add(heightfield(size, cells, hills * pad - 0.05), "ground")
-    p.add(box((360.0, 260.0, 0.1), (20.0, 0.0, 0.0)), "asphalt")
+    p.add(box((*SITE_PAD_SIZE, 0.1), (*SITE_PAD_CENTRE, 0.0)), "asphalt")
     return p.nodes()
 
 
@@ -182,7 +198,7 @@ def containment(d: int) -> list[MeshNode]:
     """Containment: cylinder + hemispherical dome, 1.2 m wall; a quarter-cut cutaway variant."""
     seg = _lv(d, 64, 28, 12)
     nd = _lv(d, 16, 7, 3)
-    r_out, wall, h_cyl = 22.0, 1.2, 46.0
+    r_out, wall, h_cyl = CONTAINMENT_R, CONTAINMENT_WALL, CONTAINMENT_CYL_H
     outer = [(r_out, 0.0), *_arc(r_out, h_cyl, 0.0, math.pi / 2.0, nd)]
     inner = [(r_out - wall, 0.0), *_arc(r_out - wall, h_cyl, 0.0, math.pi / 2.0, nd)]
     p = Parts()
@@ -228,14 +244,14 @@ def _building(
 
 def turbine_hall(d: int) -> list[MeshNode]:
     """Turbine hall shell (the turbine set is a separate asset inside it)."""
-    p = _building(90.0, 36.0, 30.0, d, gable=4.0)
+    p = _building(*BUILDING_SIZES["turbine_hall"], d, gable=4.0)
     p.add(box((8.0, 0.4, 10.0), (-30.0, -18.25, 5.0)), "paint_grey")  # truck door
     return p.nodes()
 
 
 def auxiliary_building(d: int) -> list[MeshNode]:
     """Auxiliary building with a vent stack."""
-    p = _building(50.0, 30.0, 22.0, d)
+    p = _building(*BUILDING_SIZES["auxiliary_building"], d)
     seg = _lv(d, 32, 12, 6)
     p.add(
         lathe([(1.6, 0.0), (1.2, 60.0), (0.0, 60.0)], seg).translated((20.0, 10.0, 0.0)),
@@ -246,7 +262,7 @@ def auxiliary_building(d: int) -> list[MeshNode]:
 
 def fuel_building(d: int) -> list[MeshNode]:
     """Fuel building (spent-fuel pool hall)."""
-    p = _building(40.0, 22.0, 26.0, d, gable=3.0)
+    p = _building(*BUILDING_SIZES["fuel_building"], d, gable=3.0)
     return p.nodes()
 
 
@@ -254,7 +270,7 @@ def cooling_tower(d: int) -> list[MeshNode]:
     """Natural-draft cooling tower: hyperboloid shell on a ring of inclined legs."""
     seg = _lv(d, 96, 48, 20)
     nz = _lv(d, 16, 8, 4)
-    h, r_base, r_throat, r_top, z_throat = 140.0, 50.0, 30.0, 33.0, 105.0
+    h, r_base, r_throat, r_top, z_throat = TOWER_H, TOWER_BASE_R, 30.0, 33.0, 105.0
     z_leg = 9.0
 
     def radius(z: float) -> float:
@@ -750,7 +766,7 @@ def condenser(d: int) -> list[MeshNode]:
     """Surface condenser under an LP turbine: shell, water boxes, tube-bundle hint, hotwell."""
     seg = _lv(d, 24, 12, 6)
     p = Parts()
-    p.add(box((10.0, 7.0, 6.0), (0.0, 0.0, 3.0)), "paint_grey")
+    p.add(box(CONDENSER_SIZE, (0.0, 0.0, CONDENSER_SIZE[2] / 2.0)), "paint_grey")
     for side in (-1.0, 1.0):
         p.add(
             _horizontal_cylinder(3.0, 1.0, seg, (side * 5.5, 0.0, 3.2)).transformed(

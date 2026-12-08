@@ -28,7 +28,7 @@ from dataclasses import dataclass
 
 from radtherm.plant.commands import Command, Pause, Resume, SetTimeScale, Step
 from radtherm.plant.config import PlantConfig
-from radtherm.plant.hot_channel import BoundarySample, HotChannelAdapter
+from radtherm.plant.hot_channel import BoundarySample, HotChannelAdapter, RodResult
 from radtherm.plant.model import PlantModel
 from radtherm.plant.state import HotRodStatus, PlantState
 from radtherm.utils.exceptions import PlantError, RadthermError
@@ -166,6 +166,9 @@ class PlantRuntime:
         self._rod_jobs: queue.Queue[list[BoundarySample] | None] = queue.Queue()
         self._rod_thread: threading.Thread | None = None
         self._rod_status: HotRodStatus | None = None
+        self._rod_result: tuple[RodResult, HotRodStatus] | None = (
+            (self.adapter.steady, self.adapter.status) if self.adapter is not None else None
+        )
         self._rod_lock = threading.Lock()
         self._rod_alarm_sent = False
         self._next_chunk_end_s = cfg.hot_channel.chunk_s
@@ -226,8 +229,19 @@ class PlantRuntime:
         """Runs on the hot-rod worker (or inline in run_for); only touches the rod status."""
         assert self.adapter is not None
         status = self.adapter.advance(samples)
+        result: RodResult = self.adapter.last_result or self.adapter.steady
         with self._rod_lock:
             self._rod_status = status
+            self._rod_result = (result, status)
+
+    def hot_rod_result(self) -> tuple[RodResult, HotRodStatus] | None:
+        """The hot rod's latest field result and the status computed from it (None: no rod).
+
+        The pair is taken together, so the status's peak temperatures are those of the
+        result's last time step (the steady result before the first chunk completes).
+        """
+        with self._rod_lock:
+            return self._rod_result
 
     def run_for(self, plant_seconds: float) -> PlantState:
         """Advance synchronously by ``plant_seconds`` (commands applied first; no threads).

@@ -11,33 +11,56 @@ Owner: Leul A. Kassahun.
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from numpy.typing import NDArray
 
+from radtherm.plant3d.navigation import (
+    LEVELS,
+    NAV_MODES,
+    NavInput,
+    NavMode,
+    Pose,
+    breadcrumbs,
+    parent_level,
+)
 from radtherm.utils.exceptions import PlantRuntimeError
 
 if TYPE_CHECKING:
+    from radtherm.domain.results import SteadyResult, TransientResult
     from radtherm.plant.commands import Command
     from radtherm.plant.config import PlantConfig
     from radtherm.plant.runtime import PlantRuntime
     from radtherm.plant.scenarios import ScenarioResult
-    from radtherm.plant.state import PlantState
+    from radtherm.plant.state import HotRodStatus, PlantState
     from radtherm.plant3d.engine import Engine, EngineInfo, FrameStats
     from radtherm.plant3d.mapping import VisualState
+    from radtherm.plant3d.navigation import Navigator
+    from radtherm.plant3d.panda_input import PandaInput
     from radtherm.plant3d.world import PlantWorld
 
 __all__ = [
+    "LEVELS",
+    "NAV_MODES",
     "PLANT_DISCLAIMER",
     "ZONES",
+    "MapShape",
+    "NavInput",
+    "NavMode",
     "PlantSession",
     "PlantView3D",
+    "SavedView",
     "ViewMode",
+    "breadcrumbs",
     "list_plant_scenarios",
+    "minimap_shapes",
+    "parent_level",
     "plant3d_availability",
     "run_plant_scenario",
+    "teleport_names",
 ]
 
 _log = logging.getLogger(__name__)
@@ -53,6 +76,55 @@ ZONES: tuple[ZoneName, ...] = ("site", "containment", "vessel", "assembly", "tur
 """The 3D zones, coarse to fine (the single rod is the PyVista hand-off, M7)."""
 CAMERA_NEAR_M = 0.05
 CAMERA_FAR_M = 6000.0
+WALK_NEAR_M = 0.05
+
+
+@dataclass(frozen=True)
+class SavedView:
+    """Where the 3D camera was: zone, pose and navigation mode (restored after a hand-off)."""
+
+    zone: ZoneName
+    pose: Pose
+    mode: NavMode
+
+
+@dataclass(frozen=True)
+class MapShape:
+    """One outline on the minimap (m, world frame): a rectangle or a circle."""
+
+    kind: Literal["rect", "circle"]
+    x0: float
+    y0: float
+    x1: float = 0.0
+    y1: float = 0.0
+    radius: float = 0.0
+    name: str = ""
+
+
+def minimap_shapes(zone: ZoneName) -> tuple[tuple[float, float, float, float], list[MapShape]]:
+    """Map extent (x0, y0, x1, y1) and outlines of the zone's walk obstacles, for the minimap."""
+    from radtherm.plant3d.layout import walk_world
+
+    world = walk_world(zone)
+    shapes = [
+        MapShape("rect", b.lo[0], b.lo[1], b.hi[0], b.hi[1], name=b.name) for b in world.boxes
+    ]
+    shapes += [
+        MapShape("circle", c.centre[0], c.centre[1], radius=c.radius, name=c.name)
+        for c in world.cylinders
+    ]
+    shapes += [
+        MapShape("circle", g.centre[0], g.centre[1], radius=g.r_out, name="containment wall")
+        for g in world.rings
+    ]
+    return world.bounds, shapes
+
+
+def teleport_names() -> list[str]:
+    """The teleport menu entries, in order."""
+    from radtherm.plant3d.layout import TELEPORTS
+
+    return list(TELEPORTS)
 
 
 class PlantSession:
@@ -97,6 +169,14 @@ class PlantSession:
     def latest(self) -> PlantState:
         """The newest published snapshot."""
         return self.runtime.bus.latest()
+
+    def hot_rod_result(self) -> tuple[SteadyResult | TransientResult, HotRodStatus] | None:
+        """The hot rod's latest field result and its status (None without the hot rod).
+
+        This is what "Enter fuel rod" shows in the PyVista rod scene and Ride the Flow; the
+        status's peaks come from the same result.
+        """
+        return self.runtime.hot_rod_result()
 
 
 def list_plant_scenarios() -> list[tuple[str, str]]:
@@ -162,6 +242,8 @@ class PlantView3D:
         self.zone: ZoneName = "site"
         self.visual: VisualState | None = None
         self._last_time_s: float | None = None
+        self.nav: Navigator | None = None
+        self._panda_input: PandaInput | None = None
 
     @property
     def is_open(self) -> bool:
@@ -234,23 +316,155 @@ class PlantView3D:
             self.world.add_sky(env)
         self.instances = sum(self.world.counts.values())
         self._last_time_s = None
+        from radtherm.plant3d.layout import preset_pose, walk_world
+        from radtherm.plant3d.navigation import Navigator
+
+        self.nav = Navigator(preset_pose("site"), walk_world("site"))
+        if mode != "offscreen":
+            from radtherm.plant3d.panda_input import PandaInput
+
+            self._panda_input = PandaInput(engine.base)
+        engine.base.camLens.setNearFar(CAMERA_NEAR_M, CAMERA_FAR_M)
         self.set_zone("site")
         return info
 
-    def set_zone(self, zone: ZoneName) -> None:
-        """Show a zone and move the camera to its default view.
+    def _need_open(self) -> tuple[PlantWorld, Navigator]:
+        if self.world is None or self._engine is None or self.nav is None:
+            raise PlantRuntimeError("the 3D plant view is not open")
+        return self.world, self.nav
+
+    def _show_pose(self, pose: Pose) -> None:
+        assert self._engine is not None
+        cam = self._engine.base.cam
+        cam.setPos(*pose.pos)
+        cam.lookAt(*pose.target)
+
+    def set_zone(self, zone: ZoneName, *, animate: bool = False) -> None:
+        """Show a zone and move the camera to its default view (smoothly if ``animate``).
 
         Raises:
             PlantRuntimeError: If the view is closed.
         """
-        if self.world is None or self._engine is None:
-            raise PlantRuntimeError("the 3D plant view is not open")
-        preset = self.world.set_zone(zone)
-        base = self._engine.base
-        base.cam.setPos(*preset.pos)
-        base.cam.lookAt(*preset.target)
-        base.camLens.setNearFar(CAMERA_NEAR_M, CAMERA_FAR_M)
+        from radtherm.plant3d.layout import walk_world
+
+        world, nav = self._need_open()
+        preset = world.set_zone(zone)
+        pose = Pose(preset.pos, preset.target)
         self.zone = zone
+        if animate:
+            nav.go_to(pose, walk_world(zone))
+        else:
+            nav.world = walk_world(zone)
+            if nav.mode == "walk":
+                nav.mode = "orbit"
+            nav.jump_to(pose)
+        self._show_pose(nav.pose)
+
+    def up_one_level(self) -> ZoneName | None:
+        """Go to the zoom level above the current zone (None at the site).
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        up = parent_level(self.zone)
+        if up is None:
+            return None
+        self.set_zone(up, animate=True)  # type: ignore[arg-type]
+        return self.zone
+
+    def teleport(self, name: str) -> None:
+        """Jump to a named place of the teleport menu (zone, pose and navigation mode).
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+            KeyError: For an unknown name.
+        """
+        from radtherm.plant3d.layout import TELEPORTS, walk_world
+
+        world, nav = self._need_open()
+        place = TELEPORTS[name]
+        world.set_zone(place.zone)
+        self.zone = place.zone
+        nav.world = walk_world(place.zone)
+        nav.mode = place.mode
+        nav.jump_to(place.pose)
+        self._show_pose(nav.pose)
+
+    def go_to_xy(self, x: float, y: float) -> None:
+        """Move over the map point (x, y): walk there, or slide the orbit / fly view over it.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        _, nav = self._need_open()
+        pose = nav.pose
+        if nav.mode == "walk":
+            d = pose.direction
+            eye = (x, y, pose.pos[2])
+            nav.jump_to(Pose(eye, (x + float(d[0]), y + float(d[1]), eye[2] + float(d[2]))))
+        else:
+            dx, dy = x - pose.target[0], y - pose.target[1]
+            moved = Pose(
+                (pose.pos[0] + dx, pose.pos[1] + dy, pose.pos[2]),
+                (x, y, pose.target[2]),
+            )
+            nav.go_to(moved)
+        self._show_pose(nav.pose)
+
+    def set_nav_mode(self, mode: NavMode) -> None:
+        """Orbit, fly or walk from the current view.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        _, nav = self._need_open()
+        nav.set_mode(mode)
+        self._show_pose(nav.pose)
+
+    @property
+    def nav_mode(self) -> NavMode:
+        """The current navigation mode."""
+        return self.nav.mode if self.nav is not None else "orbit"
+
+    def navigate(self, inp: NavInput | None, dt_s: float) -> Pose | None:
+        """Move the camera for one frame of input (None: poll the Panda3D window, if any).
+
+        Returns:
+            The new pose (None when closed).
+        """
+        if self.nav is None or not self.is_open:
+            return None
+        if inp is None:
+            inp = self._panda_input.take() if self._panda_input is not None else NavInput()
+        pose = self.nav.update(inp, dt_s)
+        self._show_pose(pose)
+        return pose
+
+    def camera_pose(self) -> Pose | None:
+        """The camera pose (None when closed)."""
+        return self.nav.pose if self.nav is not None else None
+
+    def save_view(self) -> SavedView | None:
+        """Zone, pose and mode, to come back to after the rod hand-off."""
+        if self.nav is None:
+            return None
+        return SavedView(self.zone, self.nav.pose, self.nav.mode)
+
+    def restore_view(self, view: SavedView) -> None:
+        """Return to a saved view exactly.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        from radtherm.plant3d.layout import walk_world
+
+        world, nav = self._need_open()
+        world.set_zone(view.zone)
+        self.zone = view.zone
+        nav.world = walk_world(view.zone)
+        nav.mode = view.mode
+        nav.jump_to(view.pose)
+        self._show_pose(nav.pose)
 
     def update(self, state: PlantState) -> VisualState:
         """Show a plant snapshot (call before :meth:`step`); animations advance by plant time.
@@ -306,6 +520,10 @@ class PlantView3D:
 
     def close(self) -> None:
         """Close the render target and drop the scene."""
+        if self._panda_input is not None:
+            self._panda_input.close()
+            self._panda_input = None
+        self.nav = None
         if self.world is not None:
             self.world.destroy()
             self.world = None

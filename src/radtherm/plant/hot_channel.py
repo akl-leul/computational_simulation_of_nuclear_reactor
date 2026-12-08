@@ -38,7 +38,10 @@ from radtherm.solver.steady import SteadySolver
 from radtherm.solver.transient import TransientSolver
 from radtherm.utils.exceptions import ConfigError, ConvergenceError, PhysicsRangeError
 
-__all__ = ["BoundarySample", "HotChannelAdapter", "hot_rod_case"]
+__all__ = ["BoundarySample", "HotChannelAdapter", "RodResult", "hot_rod_case"]
+
+RodResult = SteadyResult | TransientResult
+"""A hot-rod field result (the steady start, then the latest transient chunk)."""
 
 _log = logging.getLogger(__name__)
 

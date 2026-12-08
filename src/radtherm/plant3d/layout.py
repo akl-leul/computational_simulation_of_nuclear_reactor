@@ -17,18 +17,40 @@ from typing import Literal
 from radtherm.plant3d.assetlib import (
     ACTIVE_H,
     ASSEMBLY_PITCH,
+    BUILDING_SIZES,
+    CONDENSER_SIZE,
+    CONTAINMENT_R,
+    CONTAINMENT_WALL,
     LOOP_RCP_BASE_Z,
     LOOP_RCP_XY,
     LOOP_SG_BASE_Z,
     LOOP_SG_XY,
+    SITE_PAD_CENTRE,
+    SITE_PAD_SIZE,
+    TOWER_BASE_R,
+    TOWER_H,
+    VESSEL_H,
+    VESSEL_R_IN,
+    VESSEL_WALL,
+)
+from radtherm.plant3d.navigation import (
+    EYE_HEIGHT_M,
+    Box,
+    Cylinder,
+    NavMode,
+    Pose,
+    Ring,
+    WalkWorld,
 )
 
 __all__ = [
     "CORE_BOTTOM_Z",
     "CORE_ROW_WIDTHS",
+    "TELEPORTS",
     "ZONES",
     "CameraPreset",
     "Placement",
+    "Teleport",
     "Zone",
     "assembly_positions",
     "bank_of_cluster",
@@ -37,6 +59,7 @@ __all__ = [
     "loop_placements",
     "radial_power_shape",
     "site_placements",
+    "walk_world",
 ]
 
 CORE_ROW_WIDTHS = (7, 11, 13, 13, 15, 15, 15, 15, 15, 15, 15, 13, 13, 11, 7)
@@ -213,3 +236,117 @@ CAMERAS: dict[Zone, CameraPreset] = {
     ),
 }
 """Default camera of each zone (navigation arrives in M7)."""
+
+
+# --------------------------------------------------------------------------- walking
+_DOME_TOP_Z = 70.0
+_HATCH = Box((-3.0, -CONTAINMENT_R - 2.5, 1.0), (3.0, -CONTAINMENT_R + 0.5, 8.0), "equipment hatch")
+_PYLON_R_M = 3.0
+_PUMP_R_M = 1.0
+
+
+def _footprint(name: str, centre: tuple[float, float], heading_deg: float = 0.0) -> Box:
+    length, width, height = BUILDING_SIZES[name]
+    if round(heading_deg) % 180 == 90:
+        length, width = width, length
+    x, y = centre
+    return Box((x - length / 2, y - width / 2, 0.0), (x + length / 2, y + width / 2, height), name)
+
+
+def _pad_bounds() -> tuple[float, float, float, float]:
+    (cx, cy), (sx, sy) = SITE_PAD_CENTRE, SITE_PAD_SIZE
+    return (cx - sx / 2, cy - sy / 2, cx + sx / 2, cy + sy / 2)
+
+
+def walk_world(zone: Zone) -> WalkWorld:
+    """Walk colliders of a zone (outdoors on the site pad, or inside the containment).
+
+    The colliders are the buildings' and big components' footprints from the same sizes the
+    meshes use; small details (pipes overhead, handrails) are not obstacles.
+    """
+    places = {p.name: p for p in site_placements()}
+    if zone in ("containment", "vessel", "assembly"):
+        r_in = CONTAINMENT_R - CONTAINMENT_WALL
+        return WalkWorld(
+            bounds=(-r_in, -r_in, r_in, r_in),
+            cylinders=(
+                Cylinder((0.0, 0.0), VESSEL_R_IN + VESSEL_WALL, 0.0, VESSEL_H, "reactor vessel"),
+            ),
+            rings=(Ring((0.0, 0.0), r_in, CONTAINMENT_R, 0.0, _DOME_TOP_Z),),
+            start=(0.0, -0.7 * r_in, 0.0),
+        )
+    boxes = [
+        _footprint("auxiliary_building", places["auxiliary_building"].pos[:2]),
+        _footprint("fuel_building", places["fuel_building"].pos[:2], 90.0),
+        _HATCH,
+    ]
+    tx, ty, _ = places["transformer"].pos
+    boxes.append(Box((tx - 4.5, ty - 2.5, 0.0), (tx + 4.5, ty + 2.5, 5.0), "transformer"))
+    cylinders = [
+        Cylinder((0.0, 0.0), CONTAINMENT_R, 0.0, _DOME_TOP_Z, "containment"),
+        *(
+            Cylinder(places[n].pos[:2], TOWER_BASE_R, 0.0, TOWER_H, "cooling tower")
+            for n in ("cooling_tower1", "cooling_tower2")
+        ),
+        *(
+            Cylinder(p.pos[:2], _PYLON_R_M, 0.0, 40.0, "pylon")
+            for p in places.values()
+            if p.asset == "pylon"
+        ),
+    ]
+    hx, hy = TURBINE_HALL_XY
+    if zone == "turbine_hall":  # the hall is hidden; its equipment is in the way instead
+        cl, cw, ch = CONDENSER_SIZE
+        for n in ("condenser1", "condenser2"):
+            x, y, z = places[n].pos
+            boxes.append(
+                Box((x - cl / 2, y - cw / 2, z), (x + cl / 2, y + cw / 2, z + ch), "condenser")
+            )
+        cylinders += [
+            Cylinder(places[n].pos[:2], _PUMP_R_M, 0.0, 2.0, "feedwater pump")
+            for n in ("fw_pump1", "fw_pump2")
+        ]
+        start = (hx - 40.0, hy - 12.0, 0.0)
+    else:
+        boxes.append(_footprint("turbine_hall", (hx, hy)))
+        start = (20.0, -110.0, 0.0)
+    return WalkWorld(_pad_bounds(), tuple(boxes), tuple(cylinders), start=start)
+
+
+# --------------------------------------------------------------------------- teleports
+@dataclass(frozen=True)
+class Teleport:
+    """A named place: the zone it shows, the camera pose and the navigation mode."""
+
+    zone: Zone
+    pose: Pose
+    mode: NavMode = "orbit"
+
+
+def preset_pose(zone: Zone) -> Pose:
+    """The default camera of a zone as a pose."""
+    c = CAMERAS[zone]
+    return Pose(c.pos, c.target)
+
+
+def _eye(x: float, y: float) -> tuple[float, float, float]:
+    return (x, y, EYE_HEIGHT_M)
+
+
+TELEPORTS: dict[str, Teleport] = {
+    "Site overview": Teleport("site", preset_pose("site")),
+    "Main gate (walk)": Teleport("site", Pose(_eye(20.0, -110.0), (0.0, 0.0, 20.0)), "walk"),
+    "Containment interior": Teleport("containment", preset_pose("containment")),
+    "Containment floor (walk)": Teleport(
+        "containment", Pose(_eye(0.0, -14.0), (0.0, 0.0, 8.0)), "walk"
+    ),
+    "Reactor vessel": Teleport("vessel", preset_pose("vessel")),
+    "Fuel assembly": Teleport("assembly", preset_pose("assembly")),
+    "Turbine hall": Teleport("turbine_hall", preset_pose("turbine_hall")),
+    "Turbine floor (walk)": Teleport(
+        "turbine_hall",
+        Pose(_eye(TURBINE_HALL_XY[0] - 40.0, -12.0), (TURBINE_HALL_XY[0], 0.0, TURBINE_FLOOR_Z)),
+        "walk",
+    ),
+}
+"""The teleport menu, in menu order."""
