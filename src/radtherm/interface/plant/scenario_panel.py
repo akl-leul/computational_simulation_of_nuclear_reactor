@@ -141,6 +141,12 @@ class ScenarioPanel(QWidget):
         self._thread.start()
         return True
 
+    def wait_idle(self) -> None:
+        """Block until a running scenario has finished (before the panel is destroyed)."""
+        if self._thread is not None:
+            self._thread.quit()
+            self._thread.wait()
+
     def _end(self) -> None:
         if self._thread is not None:
             self._thread.quit()

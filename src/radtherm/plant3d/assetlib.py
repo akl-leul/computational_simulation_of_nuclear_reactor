@@ -802,10 +802,20 @@ def feedwater_pump(d: int) -> list[MeshNode]:
 
 
 # --------------------------------------------------------------------------- people places
+CONTROL_ROOM_SIZE = (24.0, 16.0, 4.0)
+"""Control room interior width (x), depth (y) and height (m)."""
+CONSOLE_RADIUS_M = 5.0
+"""Radius of the horseshoe console (centre 2 m in front of the room centre)."""
+CONSOLE_CENTRE_Y = -2.0
+CONSOLE_SPAN_DEG = 120.0
+SUPERVISOR_DESK = ((3.0, 1.2, 0.75), (0.0, -5.5))
+"""Supervisor desk size (x, y, z) and centre (x, y) in the room frame (m)."""
+
+
 def control_room(d: int) -> list[MeshNode]:
     """Main control room interior 24 x 16 x 4 m: horseshoe console, wall panels, screens."""
     p = Parts()
-    w, dep, h = 24.0, 16.0, 4.0
+    w, dep, h = CONTROL_ROOM_SIZE
     p.add(box((w, dep, 0.2), (0.0, 0.0, -0.1)), "panel")
     for side in (-1.0, 1.0):
         p.add(box((0.3, dep, h), (side * w / 2.0, 0.0, h / 2.0)), "panel")
@@ -819,18 +829,24 @@ def control_room(d: int) -> list[MeshNode]:
     prof = [(0.0, 0.0), (1.0, 0.0), (1.0, 0.8), (0.7, 1.15), (0.0, 1.15)]
     pieces = _lv(d, 9, 5, 3)
     for k in range(pieces):
-        a = math.radians(-60.0 + 120.0 * (k + 0.5) / pieces)
-        seg_len = 2.0 * 5.0 * math.sin(math.radians(60.0 / pieces)) * 1.02
+        half = CONSOLE_SPAN_DEG / 2.0
+        a = math.radians(-half + CONSOLE_SPAN_DEG * (k + 0.5) / pieces)
+        seg_len = 2.0 * CONSOLE_RADIUS_M * math.sin(math.radians(half / pieces)) * 1.02
         piece = extrude(prof, seg_len).transformed(rotation("y", 90.0) @ rotation("z", 90.0))
         piece = piece.translated((-seg_len / 2.0, 0.0, 0.0))
         rot = rotation("z", -math.degrees(a))
-        where = (5.0 * math.sin(a), 5.0 * math.cos(a) - 2.0, 0.0)
+        where = (
+            CONSOLE_RADIUS_M * math.sin(a),
+            CONSOLE_RADIUS_M * math.cos(a) + CONSOLE_CENTRE_Y,
+            0.0,
+        )
         p.add(piece.transformed(rot, where), "paint_grey")
         if d < 2:
             scr = box((seg_len * 0.8, 0.05, 0.45), (0.0, 0.05, 1.45))
             p.add(scr.transformed(rot, where), "screen")
     # supervisor desk
-    p.add(box((3.0, 1.2, 0.75), (0.0, -5.5, 0.375)), "paint_grey")
+    (dw, dd, dh), (dx, dy) = SUPERVISOR_DESK
+    p.add(box((dw, dd, dh), (dx, dy, dh / 2.0)), "paint_grey")
     if d == 0:
         for k in range(8):  # chairs
             a = math.radians(-52.5 + 15.0 * k)

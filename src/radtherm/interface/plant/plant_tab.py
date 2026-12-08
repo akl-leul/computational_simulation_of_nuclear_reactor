@@ -42,11 +42,13 @@ from PySide6.QtWidgets import (
     QLabel,
     QMenu,
     QPushButton,
+    QSplitter,
     QToolButton,
     QVBoxLayout,
     QWidget,
 )
 
+from radtherm.interface.plant.control_room import ControlRoomPanel
 from radtherm.interface.plant.info_card import InfoCardPanel
 from radtherm.interface.plant.minimap import Minimap
 from radtherm.interface.plant.nav_input import NavInputCollector
@@ -80,12 +82,15 @@ HOVER_EVERY_FRAMES = 6
 """Hover picking runs every this many frames (a ray cast against the whole plant)."""
 CARD_REFRESH_FRAMES = 10
 """The info card's live values refresh every this many frames."""
+CONTROL_REFRESH_FRAMES = 15
+"""The control-room views (console, alarms, mimic, trends, log) refresh every this many frames."""
 ZONE_TITLES = {
     "site": "Site",
     "containment": "Containment",
     "vessel": "Vessel",
     "assembly": "Fuel assembly",
     "turbine_hall": "Turbine hall",
+    "control_room": "Control room",
 }
 
 
@@ -233,10 +238,17 @@ class PlantTab(QWidget):
         self.card.focusRequested.connect(self._focus)
         self.card.cutawayToggled.connect(self._cutaway)
         self.card.closed.connect(self._card_closed)
+        self.card.showInMimic.connect(self._show_in_mimic)
+        self.control_room: ControlRoomPanel | None = None
         side.addWidget(self.card)
         side.addStretch(1)
         view.addLayout(side)
-        lay.addLayout(view, 1)
+        view_box = QWidget()
+        view_box.setLayout(view)
+        self.splitter = QSplitter(Qt.Orientation.Vertical)
+        self.splitter.addWidget(view_box)
+        self.splitter.setChildrenCollapsible(False)
+        lay.addWidget(self.splitter, 1)
         lay.addWidget(self.status)
         self.host.hide()
         self.mirror.hide()
@@ -309,6 +321,17 @@ class PlantTab(QWidget):
             self.session = PlantSession(self.view3d.cfg, hot_rod=self.hot_rod)
         if not self.session.running:
             self.session.start()
+        if self.control_room is None:
+            cfg = self.view3d.cfg
+            self.control_room = ControlRoomPanel(
+                self.session, tuple(b.name for b in cfg.rod_banks), cfg.loops
+            )
+            self.control_room.partClicked.connect(self._mimic_clicked)
+            self.splitter.addWidget(self.control_room)
+            self.splitter.setStretchFactor(0, 3)
+            self.splitter.setStretchFactor(1, 2)
+        self.card.mimic_button.setEnabled(True)
+        self.card.mimic_button.setToolTip("Highlight this part on the mimic diagram")
 
     def stop(self) -> None:
         """Stop the frames and the plant, and close the 3D view."""
@@ -328,6 +351,12 @@ class PlantTab(QWidget):
         if self.session is not None:
             self.session.stop()
             self.session = None
+        if self.control_room is not None:
+            self.control_room.scenarios.wait_idle()
+            self.control_room.setParent(None)
+            self.control_room.deleteLater()
+            self.control_room = None
+        self.card.mimic_button.setEnabled(False)
         self.view3d.close()
         self.mode = None
 
@@ -347,6 +376,8 @@ class PlantTab(QWidget):
                 self.view3d.show_labels(True)
             elif self.view3d.interaction is not None and self.view3d.interaction.overlay:
                 self.view3d.show_labels(False)
+            if self.control_room is not None and self._frames % CONTROL_REFRESH_FRAMES == 0:
+                self.control_room.refresh()
             if self.card.key is not None and self._frames % CARD_REFRESH_FRAMES == 0:
                 self.card.refresh(self.view3d.card(self.card.key), self.view3d.card_history())
             self.view3d.step()
@@ -403,6 +434,14 @@ class PlantTab(QWidget):
         card = self.view3d.select(key)
         assert card is not None
         self.card.show_card(card, can_cut=self.view3d.has_cutaway(key), cut=self.view3d.is_cut(key))
+
+    def _show_in_mimic(self, key: str) -> None:
+        if self.control_room is not None:
+            self.control_room.show_in_mimic(key)
+
+    def _mimic_clicked(self, key: str) -> None:
+        if self.view3d.is_open and self.view3d.state is not None:
+            self.select_part(key)
 
     def _card_closed(self) -> None:
         if self.view3d.is_open:

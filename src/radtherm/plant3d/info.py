@@ -95,6 +95,12 @@ _STATIC: dict[str, tuple[str, str, str]] = {
         "side. Steam made in the steam generators is turned into electricity here.",
         "secondary",
     ),
+    "control_room": (
+        "Main control room",
+        "Operators watch and run the plant from the horseshoe console. The wall display shows "
+        "the headline values; the Qt console below the 3D view gives you the same controls.",
+        "building",
+    ),
     "vessel": (
         "Reactor pressure vessel",
         "A thick steel vessel that holds the core. Cold-leg water flows down the downcomer, up "
@@ -330,6 +336,11 @@ def card_values(
         "turbine": lambda: _turbine(state),
         "turbine_hall": lambda: [_v("tg.electric", "Electrical output", sec.electric_W, "W")],
         "transformer": lambda: [_v("tg.electric", "Electrical output", sec.electric_W, "W")],
+        "control_room": lambda: [
+            _v("core.power", "Thermal power", state.thermal_power_W, "W"),
+            _v("tg.electric", "Electrical output", sec.electric_W, "W"),
+            _v("core.tripped", "Reactor tripped", state.tripped),
+        ],
     }
     if key in simple:
         return tuple(simple[key]())
@@ -445,5 +456,6 @@ def zone_label_keys(zone: str, cfg: PlantConfig) -> tuple[str, ...]:
         "vessel": ("vessel", *banks),
         "assembly": banks,
         "turbine_hall": ("turbine", "condenser1", "condenser2", "fw_pump1", "fw_pump2"),
+        "control_room": ("control_room",),
     }
     return by_zone.get(zone, ())

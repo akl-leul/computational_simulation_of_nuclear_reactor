@@ -19,7 +19,13 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 from numpy.typing import NDArray
 
-from radtherm.plant3d.assetlib import ACTIVE_H, LEGS, VESSEL_H, loop_leg_paths
+from radtherm.plant3d.assetlib import (
+    ACTIVE_H,
+    CONTROL_ROOM_SIZE,
+    LEGS,
+    VESSEL_H,
+    loop_leg_paths,
+)
 from radtherm.plant3d.assets import AssetManifest, load_asset, load_manifest
 from radtherm.plant3d.layout import (
     CAMERAS,
@@ -35,7 +41,7 @@ from radtherm.plant3d.layout import (
     loop_placements,
     site_placements,
 )
-from radtherm.plant3d.mapping import VisualState, glow_scale
+from radtherm.plant3d.mapping import VisualState, glow_scale, wall_display_text
 
 if TYPE_CHECKING:
     from radtherm.plant3d.sky import Environment
@@ -56,6 +62,13 @@ WORK_LIGHT_HPR = (250.0, -40.0, 0.0)
 INSIDE_ZONES = ("containment", "vessel", "assembly")
 
 PARTICLE_SPACING_M = 1.5
+WALL_TEXT_M = 0.32
+"""Letter height of the control-room wall display (m)."""
+WALL_DISPLAY_Z = 3.0
+"""Height of the wall display's first line above the room floor (m)."""
+WALL_DISPLAY_INSET_M = 0.3
+"""Distance of the display text in front of the screen wall (m)."""
+WALL_TEXT_RGBA = (0.55, 1.0, 0.75, 1.0)
 HEAD_LIFT_M = 4.0
 CRDM_BASE_Z = VESSEL_H + 1.2
 CLUSTER_TOP_GAP_M = 0.1
@@ -113,6 +126,7 @@ class _Applied:
     sg_water_z: list[float] = field(default_factory=list)
     plume_scale: float = 0.0
     beacon_lit: bool = False
+    wall_text: str = ""
 
 
 class PlantWorld:
@@ -191,6 +205,7 @@ class PlantWorld:
         self._build_particles()
         self._build_levels()
         self._build_effects()
+        self._build_wall_display()
 
     def _build_core(self) -> None:
         core = self.interior.attachNewNode("core")
@@ -213,6 +228,22 @@ class PlantWorld:
             self._place(
                 Placement("crdm", (x, y, CRDM_BASE_Z), 0.0), self.head_holder(), instance=True
             )
+
+    def _build_wall_display(self) -> None:
+        """Text panel on the control room's screen wall, updated by :meth:`apply`."""
+        from panda3d.core import TextNode
+
+        room = self.nodes["control_room"]
+        _, dep, _ = CONTROL_ROOM_SIZE
+        self.wall_text = TextNode("wall_display")
+        self.wall_text.setText("")
+        self.wall_text.setTextColor(*WALL_TEXT_RGBA)
+        self.wall_text.setAlign(TextNode.ACenter)
+        self.wall_display = room.attachNewNode(self.wall_text)
+        self.wall_display.setPos(0.0, dep / 2.0 - WALL_DISPLAY_INSET_M, WALL_DISPLAY_Z)
+        self.wall_display.setScale(WALL_TEXT_M)
+        self.wall_display.setLightOff()  # self-lit like a screen
+        self.wall_display.setShaderOff()
 
     def head_holder(self) -> Any:
         """Node that carries the closure head and the CRDMs (lifted in the vessel views)."""
@@ -331,6 +362,8 @@ class PlantWorld:
         self.head_holder().setZ(HEAD_LIFT_M if zone in ("vessel", "assembly") else 0.0)
         hall = self.nodes["turbine_hall"]
         hall.hide() if zone == "turbine_hall" else hall.show()
+        aux = self.nodes["auxiliary_building"]
+        aux.hide() if zone == "control_room" else aux.show()
         return CAMERAS[zone]
 
     # -- live mapping -------------------------------------------------------------------------
@@ -393,6 +426,8 @@ class PlantWorld:
         for b in self.beacons:
             b.show() if a.beacon_lit else b.hide()
         self._move_particles(dt_s, vis)
+        a.wall_text = wall_display_text(vis)
+        self.wall_text.setText(a.wall_text)
 
     def destroy(self) -> None:
         """Remove the world from the scene graph."""

@@ -56,7 +56,7 @@ NAV_MODES: tuple[NavMode, ...] = ("orbit", "fly", "walk")
 LEVELS = ("site", "containment", "vessel", "assembly", "rod")
 """The five zoom levels, coarse to fine; ``rod`` is the hand-off to the PyVista rod scene."""
 _PARENT = {"containment": "site", "vessel": "containment", "assembly": "vessel", "rod": "assembly"}
-_PARENT_EXTRA = {"turbine_hall": "site"}
+_PARENT_EXTRA = {"turbine_hall": "site", "control_room": "site"}
 
 # -- tuning (camera feel; visual constants) ------------------------------------------------------
 ROTATE_DEG_PER_PX = 0.25

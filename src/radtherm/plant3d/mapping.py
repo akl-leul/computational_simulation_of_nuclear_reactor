@@ -227,3 +227,18 @@ def interpolate(a: VisualState, b: VisualState, t: float) -> VisualState:
         beacon=late.beacon,
         tripped=late.tripped,
     )
+
+
+def wall_display_text(vis: VisualState) -> str:
+    """The control room's large wall display: the plant's headline values.
+
+    Power and levels are fractions shown as %; one line per value.
+    """
+    sg = "  ".join(f"{100.0 * lv:.0f}" for lv in vis.sg_level)
+    lines = [
+        f"REACTOR POWER   {100.0 * vis.power_fraction:6.1f} %",
+        f"PZR LEVEL       {100.0 * vis.pressurizer_level:6.1f} %",
+        f"SG LEVELS (%)   {sg}",
+        "REACTOR TRIPPED" if vis.tripped else "REACTOR AT POWER",
+    ]
+    return "\n".join(lines)

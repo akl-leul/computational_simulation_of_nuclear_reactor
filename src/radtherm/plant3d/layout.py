@@ -19,14 +19,19 @@ from radtherm.plant3d.assetlib import (
     ASSEMBLY_PITCH,
     BUILDING_SIZES,
     CONDENSER_SIZE,
+    CONSOLE_CENTRE_Y,
+    CONSOLE_RADIUS_M,
+    CONSOLE_SPAN_DEG,
     CONTAINMENT_R,
     CONTAINMENT_WALL,
+    CONTROL_ROOM_SIZE,
     LOOP_RCP_BASE_Z,
     LOOP_RCP_XY,
     LOOP_SG_BASE_Z,
     LOOP_SG_XY,
     SITE_PAD_CENTRE,
     SITE_PAD_SIZE,
+    SUPERVISOR_DESK,
     TOWER_BASE_R,
     TOWER_H,
     VESSEL_H,
@@ -71,8 +76,15 @@ EXTRAPOLATION = 1.5
 """Extrapolated radius / core radius for the illustrative J0 shape."""
 LOOP_PHASE_DEG = 45.0
 
-Zone = Literal["site", "containment", "vessel", "assembly", "turbine_hall"]
-ZONES: tuple[Zone, ...] = ("site", "containment", "vessel", "assembly", "turbine_hall")
+Zone = Literal["site", "containment", "vessel", "assembly", "turbine_hall", "control_room"]
+ZONES: tuple[Zone, ...] = (
+    "site",
+    "containment",
+    "vessel",
+    "assembly",
+    "turbine_hall",
+    "control_room",
+)
 
 
 @dataclass(frozen=True)
@@ -180,6 +192,10 @@ def loop_placements(loops: int) -> list[Placement]:
     return out
 
 
+CONTROL_ROOM_XY = (0.0, 50.0)
+"""Control room centre: inside the auxiliary building (hidden in the control-room zone)."""
+CONTROL_ROOM_FLOOR_Z = 0.2
+
 TURBINE_HALL_XY = (95.0, 0.0)
 TURBINE_FLOOR_Z = 6.5
 """Turbine pedestal height: on top of the condensers (m)."""
@@ -203,6 +219,7 @@ def site_placements() -> list[Placement]:
         Placement("feedwater_pump", (hx - 25.0, hy - 12.0, 0.0), name="fw_pump1"),
         Placement("feedwater_pump", (hx - 25.0, hy + 12.0, 0.0), name="fw_pump2"),
         Placement("pressurizer", (_PZR_XY[0], _PZR_XY[1], 6.0), name="pressurizer"),
+        Placement("control_room", (*CONTROL_ROOM_XY, CONTROL_ROOM_FLOOR_Z), name="control_room"),
     ]
     for k in range(3):
         x = hx + 90.0 + 120.0 * k
@@ -233,6 +250,10 @@ CAMERAS: dict[Zone, CameraPreset] = {
     ),
     "turbine_hall": CameraPreset(
         (TURBINE_HALL_XY[0] - 40.0, -35.0, 32.0), (TURBINE_HALL_XY[0] - 2.0, 0.0, TURBINE_FLOOR_Z)
+    ),
+    "control_room": CameraPreset(
+        (CONTROL_ROOM_XY[0] + 7.0, CONTROL_ROOM_XY[1] - 10.0, 7.5),
+        (CONTROL_ROOM_XY[0], CONTROL_ROOM_XY[1] + 3.0, 1.5),
     ),
 }
 """Default camera of each zone (navigation arrives in M7)."""
@@ -265,6 +286,8 @@ def walk_world(zone: Zone) -> WalkWorld:
     meshes use; small details (pipes overhead, handrails) are not obstacles.
     """
     places = {p.name: p for p in site_placements()}
+    if zone == "control_room":
+        return _control_room_world()
     if zone in ("containment", "vessel", "assembly"):
         r_in = CONTAINMENT_R - CONTAINMENT_WALL
         return WalkWorld(
@@ -313,6 +336,35 @@ def walk_world(zone: Zone) -> WalkWorld:
     return WalkWorld(_pad_bounds(), tuple(boxes), tuple(cylinders), start=start)
 
 
+_CONSOLE_DEPTH_M = 1.0
+
+
+def _control_room_world() -> WalkWorld:
+    """Inside the control room: its walls and the horseshoe console pieces as boxes."""
+    w, dep, _ = CONTROL_ROOM_SIZE
+    cx, cy = CONTROL_ROOM_XY
+    z0 = CONTROL_ROOM_FLOOR_Z
+    boxes = []
+    pieces = 5
+    for k in range(pieces):
+        a = math.radians(-CONSOLE_SPAN_DEG / 2.0 + CONSOLE_SPAN_DEG * (k + 0.5) / pieces)
+        r = CONSOLE_RADIUS_M + _CONSOLE_DEPTH_M / 2.0
+        x, y = cx + r * math.sin(a), cy + CONSOLE_CENTRE_Y + r * math.cos(a)
+        half = _CONSOLE_DEPTH_M / 2.0 + 0.4
+        boxes.append(Box((x - half, y - half, z0), (x + half, y + half, z0 + 1.2), "console"))
+    (dw, dd, dh), (dx, dy) = SUPERVISOR_DESK
+    boxes.append(
+        Box(
+            (cx + dx - dw / 2, cy + dy - dd / 2, z0),
+            (cx + dx + dw / 2, cy + dy + dd / 2, z0 + dh),
+            "supervisor desk",
+        )
+    )
+    margin = 0.3  # wall thickness
+    bounds = (cx - w / 2 + margin, cy - dep / 2, cx + w / 2 - margin, cy + dep / 2 - margin)
+    return WalkWorld(bounds, tuple(boxes), start=(cx, cy - 6.5, z0))
+
+
 # --------------------------------------------------------------------------- teleports
 @dataclass(frozen=True)
 class Teleport:
@@ -343,6 +395,15 @@ TELEPORTS: dict[str, Teleport] = {
     "Reactor vessel": Teleport("vessel", preset_pose("vessel")),
     "Fuel assembly": Teleport("assembly", preset_pose("assembly")),
     "Turbine hall": Teleport("turbine_hall", preset_pose("turbine_hall")),
+    "Main control room": Teleport("control_room", preset_pose("control_room")),
+    "Control room floor (walk)": Teleport(
+        "control_room",
+        Pose(
+            (CONTROL_ROOM_XY[0], CONTROL_ROOM_XY[1] - 6.5, CONTROL_ROOM_FLOOR_Z + EYE_HEIGHT_M),
+            (CONTROL_ROOM_XY[0], CONTROL_ROOM_XY[1] + 8.0, 2.4),
+        ),
+        "walk",
+    ),
     "Turbine floor (walk)": Teleport(
         "turbine_hall",
         Pose(_eye(TURBINE_HALL_XY[0] - 40.0, -12.0), (TURBINE_HALL_XY[0], 0.0, TURBINE_FLOOR_Z)),

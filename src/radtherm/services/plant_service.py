@@ -35,7 +35,7 @@ if TYPE_CHECKING:
     from radtherm.domain.results import SteadyResult, TransientResult
     from radtherm.plant.commands import Command
     from radtherm.plant.config import PlantConfig
-    from radtherm.plant.runtime import PlantRuntime
+    from radtherm.plant.runtime import PlantRuntime, TrendSample
     from radtherm.plant.scenarios import ScenarioResult
     from radtherm.plant.state import HotRodStatus, PlantState
     from radtherm.plant3d.engine import Engine, EngineInfo, FrameStats
@@ -80,8 +80,15 @@ PLANT_DISCLAIMER = (
 """Honesty label shown on the splash, About, the plant tab and the 3D watermark."""
 
 ViewMode = Literal["embedded", "offscreen", "window"]
-ZoneName = Literal["site", "containment", "vessel", "assembly", "turbine_hall"]
-ZONES: tuple[ZoneName, ...] = ("site", "containment", "vessel", "assembly", "turbine_hall")
+ZoneName = Literal["site", "containment", "vessel", "assembly", "turbine_hall", "control_room"]
+ZONES: tuple[ZoneName, ...] = (
+    "site",
+    "containment",
+    "vessel",
+    "assembly",
+    "turbine_hall",
+    "control_room",
+)
 """The 3D zones, coarse to fine (the single rod is the PyVista hand-off, M7)."""
 LABEL_W_PX = 150.0
 """Callout label width."""
@@ -182,6 +189,24 @@ class PlantSession:
     def latest(self) -> PlantState:
         """The newest published snapshot."""
         return self.runtime.bus.latest()
+
+    def trends(self) -> list[TrendSample]:
+        """The trend ring buffer (1 Hz plant time), oldest first."""
+        return self.runtime.bus.trends()
+
+    def events(self) -> list[tuple[float, str]]:
+        """The event log (plant time, text), oldest first."""
+        return self.runtime.bus.events()
+
+    def write_log(self, out_dir: Path) -> list[Path]:
+        """Write the session trends and events as CSV into ``out_dir``.
+
+        Raises:
+            ExportError: If the files cannot be written.
+        """
+        from radtherm.plant.logbook import write_session_log
+
+        return write_session_log(self.trends(), self.events(), out_dir)
 
     def hot_rod_result(self) -> tuple[SteadyResult | TransientResult, HotRodStatus] | None:
         """The hot rod's latest field result and its status (None without the hot rod).
