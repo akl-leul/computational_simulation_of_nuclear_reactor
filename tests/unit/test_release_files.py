@@ -41,8 +41,8 @@ def _slug(heading: str) -> str:
     return re.sub(r"\s", "-", text)
 
 
-def test_version_is_1_0_0() -> None:
-    assert __version__ == "1.0.0"
+def test_version_is_2_0_0() -> None:
+    assert __version__ == "2.0.0"
 
 
 def test_version_consistency() -> None:

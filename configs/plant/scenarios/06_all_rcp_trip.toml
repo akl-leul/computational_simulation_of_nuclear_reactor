@@ -1,0 +1,58 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "All RCPs trip"
+description = """All four pumps stop at full power (loss of forced flow). The low-flow trip \
+ends the power; the flow coasts down to natural circulation (simplified here as a fixed \
+fraction of nominal flow), which carries the decay heat to the steam generators."""
+duration_s = 300.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 10.0
+command = "StopRCP"
+args = { loop = 1 }
+
+[[events]]
+time_s = 10.0
+command = "StopRCP"
+args = { loop = 2 }
+
+[[events]]
+time_s = 10.0
+command = "StopRCP"
+args = { loop = 3 }
+
+[[events]]
+time_s = 10.0
+command = "StopRCP"
+args = { loop = 4 }
+
+[[checks]]
+description = "low-flow trip"
+quantity = "trip_cause"
+op = "contains"
+value = "low RCS flow"
+at_s = 15.0
+
+[[checks]]
+description = "power below 10 % within 5 s of the trip"
+quantity = "power_fraction"
+op = "<"
+value = 0.10
+at_s = 16.0
+
+[[checks]]
+description = "flow down to natural circulation"
+quantity = "total_flow_fraction"
+op = "<"
+value = 0.06
+at_s = 300.0
+
+[[checks]]
+description = "the core stays below saturation"
+quantity = "core_outlet_K"
+stat = "max"
+op = "<"
+value = 610.0

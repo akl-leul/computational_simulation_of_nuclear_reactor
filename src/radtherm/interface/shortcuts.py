@@ -32,7 +32,7 @@ SHORTCUTS: tuple[Shortcut, ...] = (
     Shortcut("open", "Ctrl+O", "Open a case file"),
     Shortcut("save", "Ctrl+S", "Save the case as…"),
     Shortcut("export_folder", "Ctrl+E", "Export the full results folder"),
-    *(Shortcut(f"tab{n}", f"Ctrl+{n}", f"Result tab {n}") for n in range(1, 7)),
+    *(Shortcut(f"tab{n}", f"Ctrl+{n}", f"Result tab {n}") for n in range(1, 8)),
     Shortcut("log", "Ctrl+L", "Run-log viewer"),
     Shortcut("dock", "Ctrl+D", "Show / hide the Parameters panel"),
     Shortcut("theme", "Ctrl+Shift+T", "Toggle light / dark theme"),

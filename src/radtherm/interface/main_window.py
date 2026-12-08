@@ -36,6 +36,8 @@ from radtherm.interface.error_dialog import ErrorDialog
 from radtherm.interface.flow_view import FlowTab, RecordingJob
 from radtherm.interface.log_viewer import LogViewer
 from radtherm.interface.parameters import ParameterPanel
+from radtherm.interface.plant.handoff import HandoffBanner, RodHandoff
+from radtherm.interface.plant.plant_tab import PlantTab
 from radtherm.interface.plot_widgets import PlotsTab
 from radtherm.interface.results_view import DataTab, ResultsView, TimeCursor
 from radtherm.interface.settings import AppSettings
@@ -46,6 +48,7 @@ from radtherm.interface.viewer_3d import Viewer3D
 from radtherm.interface.workers import RunController, RunState
 from radtherm.services.errors import ErrorReport, describe, report_for_message
 from radtherm.services.export_service import ExportService
+from radtherm.services.plant_service import PLANT_DISCLAIMER
 from radtherm.services.presets import PresetService
 from radtherm.services.simulation_service import Mode
 from radtherm.services.types import RadthermCase, RadthermError, Result, TransientResult
@@ -92,6 +95,7 @@ TAB_BLUEPRINT = "Blueprint"
 TAB_3D = "3D View"
 TAB_FLOW = "Flow / Ride the Flow"
 TAB_DATA = "Data Table"
+TAB_PLANT = "Power Plant"
 
 
 def icon_path() -> Path:
@@ -110,8 +114,9 @@ class AboutDialog(QDialog):
         self.text = (
             f"<h2>RADTHERM {__version__}</h2>"
             "<p>Thermal-hydraulics of a simplified PWR fuel channel: fuel, gap, cladding and a "
-            "1D single-phase coolant subchannel.</p>"
-            f"{run}<p><b>{DISCLAIMER}</b></p><p>{NOT_CFD}</p>"
+            "1D single-phase coolant subchannel, and (v2.0) a generic simplified power plant "
+            "around it.</p>"
+            f"{run}<p><b>{DISCLAIMER}</b></p><p><b>{PLANT_DISCLAIMER}</b></p><p>{NOT_CFD}</p>"
             f"<p>Team:</p><ul>{team}</ul><p>{AFFILIATION}</p>"
         )
         label = QLabel(self.text)
@@ -175,6 +180,7 @@ class MainWindow(QMainWindow):
         self.viewer = Viewer3D(self.time_cursor)
         self.flow = FlowTab(self.time_cursor)
         self.data = DataTab(self.time_cursor)
+        self.plant = PlantTab(settings=self.settings)
         for widget, title in (
             (self.summary, TAB_SUMMARY),
             (self.plots, TAB_PLOTS),
@@ -182,9 +188,22 @@ class MainWindow(QMainWindow):
             (self.viewer, TAB_3D),
             (self.flow, TAB_FLOW),
             (self.data, TAB_DATA),
+            (self.plant, TAB_PLANT),
         ):
             self.results.add(widget, title)
-        self.setCentralWidget(self.results)
+        self.handoff_banner = HandoffBanner()
+        central = QWidget()
+        central_lay = QVBoxLayout(central)
+        central_lay.setContentsMargins(0, 0, 0, 0)
+        central_lay.addWidget(self.handoff_banner)
+        central_lay.addWidget(self.results, 1)
+        self.setCentralWidget(central)
+        self.rod_handoff = RodHandoff(
+            self.time_cursor, self.results, self.plant, self.viewer, self.flow, self.handoff_banner
+        )
+        self.rod_handoff.failed.connect(
+            lambda msg: self.statusBar().showMessage(msg, RESULT_WARNING_MS)
+        )
         self.status_label = QLabel()
         self.statusBar().addPermanentWidget(self.status_label)
 
@@ -294,6 +313,15 @@ class MainWindow(QMainWindow):
         units = view.addMenu("Temperature &unit")
         for unit in TemperatureUnit:
             self._action(units, unit.value, lambda u=unit: self.set_unit(u))  # type: ignore[misc]
+
+        plant = bar.addMenu("&Plant")
+        self._action(
+            plant, "Show the &Power Plant", lambda: self.results.setCurrentWidget(self.plant)
+        )
+        open_window = self._action(
+            plant, "Open 3D in &separate window", lambda: self.plant.start("window")
+        )
+        open_window.setEnabled(self.plant.available)
 
         help_menu = bar.addMenu("&Help")
         self._action(help_menu, "&Keyboard shortcuts", self.show_shortcuts, "shortcuts")
@@ -710,6 +738,7 @@ class MainWindow(QMainWindow):
             self.controller.wait()
         self.summary.timer.stop()
         self.flow.timer.stop()
+        self.plant.stop()
         self.viewer.host.close()
         self.flow.host.close()
         self.settings.save_window(self.saveGeometry(), self.saveState())

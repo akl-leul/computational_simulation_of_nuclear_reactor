@@ -7,6 +7,8 @@ t ≥ t_event. The fission-power factor itself lives in ``heat_generation.power_
 
     mass_flow_step (t_s, f):            ṁ(t) = ṁ₀ for t < t_s, f ṁ₀ for t ≥ t_s
     inlet_temperature_step (t_s, T):    T_in(t) = T_in,0 for t < t_s, T for t ≥ t_s
+    tabulated (t_k, f_k, T_k):          linear between breakpoints, held after the last
+                                        (T_in,0 if the table has no inlet temperatures)
     all other scenarios:                ṁ(t) = ṁ₀, T_in(t) = T_in,0
 """
 
@@ -14,8 +16,10 @@ from __future__ import annotations
 
 import math
 
+import numpy as np
+
 from radtherm.config.case import RadthermCase
-from radtherm.config.scenarios import InletTemperatureStep, MassFlowStep, Scenario
+from radtherm.config.scenarios import InletTemperatureStep, MassFlowStep, Scenario, Tabulated
 from radtherm.utils.exceptions import PhysicsRangeError
 
 __all__ = ["inlet_temperature_K", "mass_flow_factor", "mass_flow_kg_s"]
@@ -33,6 +37,8 @@ def mass_flow_factor(t_s: float, scenario: Scenario) -> float:
     _check_time(t_s)
     if isinstance(scenario, MassFlowStep) and t_s >= scenario.time_s:
         return scenario.flow_factor
+    if isinstance(scenario, Tabulated):
+        return float(np.interp(t_s, scenario.times_s, scenario.flow_factor))
     return _NOMINAL_FLOW_FACTOR
 
 
@@ -47,4 +53,6 @@ def inlet_temperature_K(t_s: float, case: RadthermCase) -> float:
     sc = case.scenario
     if isinstance(sc, InletTemperatureStep) and t_s >= sc.time_s:
         return sc.new_inlet_temperature_K
+    if isinstance(sc, Tabulated) and sc.inlet_temperature_K is not None:
+        return float(np.interp(t_s, sc.times_s, sc.inlet_temperature_K))
     return case.operating.inlet_temperature_K

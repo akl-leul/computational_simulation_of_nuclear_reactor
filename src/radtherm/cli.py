@@ -2,6 +2,9 @@
 
 ``radtherm run --config case.toml --mode steady|transient --out results/`` (or ``--preset NAME``)
 solves a case and writes CSV/JSON results.
+
+``radtherm plant list`` lists the bundled plant scenarios; ``radtherm plant run --scenario NAME
+--out DIR [--hot-rod]`` runs one headless and writes trends, events and check outcomes as CSV.
 """
 
 from __future__ import annotations
@@ -18,11 +21,19 @@ from radtherm.utils.exceptions import RadthermError
 from radtherm.utils.units import kelvin_to_celsius
 from radtherm.version import __version__
 
-__all__ = ["EXIT_ERROR", "EXIT_NOT_IMPLEMENTED", "EXIT_OK", "build_parser", "main"]
+__all__ = [
+    "EXIT_CHECKS_FAILED",
+    "EXIT_ERROR",
+    "EXIT_NOT_IMPLEMENTED",
+    "EXIT_OK",
+    "build_parser",
+    "main",
+]
 
 EXIT_OK = 0
 EXIT_ERROR = 1
 EXIT_NOT_IMPLEMENTED = 2
+EXIT_CHECKS_FAILED = 3
 
 DISCLAIMER = "Educational tool: not for licensing, safety qualification or operational decisions."
 
@@ -51,6 +62,20 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Transient only: also write the axial snapshots (transient_axial.csv).",
     )
+
+    plant = sub.add_parser("plant", help="Power Plant add-on: run scenarios headless.")
+    plant_sub = plant.add_subparsers(dest="plant_command")
+    plant_sub.add_parser("list", help="List the bundled plant scenarios.")
+    prun = plant_sub.add_parser("run", help="Run a plant scenario and write CSV results.")
+    prun.add_argument(
+        "--scenario", required=True, help="Bundled scenario name or a TOML scenario path."
+    )
+    prun.add_argument("--out", type=Path, default=Path("results"), help="Output directory.")
+    prun.add_argument("--plant-config", type=Path, default=None, help="Plant TOML (optional).")
+    prun.add_argument(
+        "--hot-rod", action="store_true", help="Also run the hot-rod fuel-channel solver."
+    )
+    prun.add_argument("--log-level", default=None, help="Console log level (e.g. DEBUG).")
     return parser
 
 
@@ -109,6 +134,46 @@ def _run(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
+def _plant(args: argparse.Namespace, parser: argparse.ArgumentParser) -> int:
+    from radtherm.services import plant_service
+
+    if args.plant_command == "list":
+        try:
+            scenarios = plant_service.list_plant_scenarios()
+        except RadthermError as exc:
+            print(f"radtherm: error: {exc}", file=sys.stderr)
+            return EXIT_ERROR
+        for stem, name in scenarios:
+            print(f"{stem:32s} {name}")
+        print(plant_service.PLANT_DISCLAIMER)
+        return EXIT_OK
+    if args.plant_command != "run":
+        parser.print_help()
+        return EXIT_OK
+
+    from radtherm.utils.logging_setup import configure_logging
+
+    configure_logging(level=args.log_level)
+    try:
+        result, files = plant_service.run_plant_scenario(
+            args.scenario, args.out, hot_rod=args.hot_rod, config=args.plant_config
+        )
+    except RadthermError as exc:
+        _LOG.debug("plant scenario failed", exc_info=True)
+        print(f"radtherm: error: {exc}", file=sys.stderr)
+        for problem in getattr(exc, "problems", ()):
+            print(f"  - {problem}", file=sys.stderr)
+        return EXIT_ERROR
+    sc = result.scenario
+    print(f"Scenario {sc.name}: {result.times_s[-1]:.4g} s simulated")
+    for c in result.checks:
+        mark = "PASS" if c.passed else "FAIL"
+        print(f"  [{mark}] {c.check.description} (observed {c.observed})")
+    print(f"Wrote {len(files)} files to {args.out}")
+    print(plant_service.PLANT_DISCLAIMER)
+    return EXIT_OK if result.passed else EXIT_CHECKS_FAILED
+
+
 def _tolerant_output() -> None:
     """Never crash on a character the console / pipe encoding lacks (e.g. "≥" on cp1252)."""
     for stream in (sys.stdout, sys.stderr):
@@ -123,5 +188,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command == "run":
         return _run(args)
+    if args.command == "plant":
+        return _plant(args, parser)
     parser.print_help()
     return EXIT_OK

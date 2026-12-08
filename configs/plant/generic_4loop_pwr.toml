@@ -1,0 +1,203 @@
+# RADTHERM v2.0 Power Plant add-on: generic 4-loop PWR (educational, lumped-parameter model).
+# SI units; temperatures in K (°C in comments).
+#
+# Generic educational PWR — simplified model — not for operator training or safety analysis.
+# Not any real plant: the values are typical of the Westinghouse-type 4-loop design as found in
+# textbooks (N. E. Todreas & M. S. Kazimi, "Nuclear Systems, Vol. I", reference-plant tables;
+# J. R. Lamarsh & A. J. Baratta, "Introduction to Nuclear Engineering", kinetics tables).
+# ⚠ VERIFICATION PENDING: every "source" below must be checked against the cited book (table and
+#   page) by Geleta S. Jarso (core, kinetics, decay heat) and Imran N. Abajebal (RCS, secondary).
+#   Values marked "illustrative" are teaching values chosen to give realistic behaviour, not data.
+
+name = "Generic 4-loop PWR"
+pressure_Pa = 15.5e6               # 15.5 MPa = pwr_reference (T&K Vol. I) — VERIFY
+cold_leg_temperature_K = 565.15    # 292 °C = pwr_reference T_in (T&K Vol. I) — VERIFY
+total_rcs_flow_kg_s = 17400.0      # 4 × 4 350 kg/s (T&K Vol. I, 4-loop plant) — VERIFY
+loops = 4
+
+[core]
+thermal_power_W = 3.411e9          # 3 411 MWt (T&K Vol. I, 4-loop plant) — VERIFY
+assemblies = 193                   # (T&K Vol. I) — VERIFY
+fuel_rods_per_assembly = 264       # 17×17 lattice: 289 − 24 guide tubes − 1 instrument tube
+fuel_radius_m = 4.096e-3           # = pwr_reference
+clad_inner_radius_m = 4.180e-3     # = pwr_reference
+clad_outer_radius_m = 4.750e-3     # = pwr_reference
+rod_pitch_m = 12.6e-3              # = pwr_reference
+heated_length_m = 3.66             # = pwr_reference
+bypass_fraction = 0.055            # 5.5 % core bypass (typical; T&K Vol. I) — VERIFY
+# derived (not typed in): q'_avg = 18.29 kW/m; flow per rod = 0.323 kg/s
+
+[kinetics]
+groups = "six"                     # "six" or "one" (effective one-group λ = β / Σ β_i/λ_i)
+# Keepin six-group data, thermal fission of U-235 (Lamarsh & Baratta, Table 7.4) — VERIFY
+beta_i = [0.000215, 0.001424, 0.001274, 0.002568, 0.000748, 0.000273]   # β = 0.0065
+lambda_i_per_s = [0.0124, 0.0305, 0.111, 0.301, 1.14, 3.01]
+generation_time_s = 2.0e-5         # Λ — illustrative PWR value (plan §4.1)
+
+[feedback]
+doppler_pcm_per_K = -2.5           # α_D — illustrative, beginning-of-life-like (plan §4.1)
+moderator_pcm_per_K = -20.0        # α_M — illustrative, beginning-of-life-like (plan §4.1)
+
+# Rod banks: integral worths are illustrative teaching values (total 9 000 pcm). Insertion
+# fraction 0 = fully withdrawn, 1 = fully inserted. Speeds: about 72 steps/min over 228 steps.
+[[rod_banks]]
+name = "SA"
+worth_pcm = 2500.0
+initial_insertion = 0.0
+role = "shutdown"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "SB"
+worth_pcm = 2500.0
+initial_insertion = 0.0
+role = "shutdown"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CA"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CB"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CC"
+worth_pcm = 1000.0
+initial_insertion = 0.0
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[[rod_banks]]
+name = "CD"
+worth_pcm = 1000.0
+initial_insertion = 0.2            # lead control bank slightly inserted at full power
+role = "control"
+speed_fraction_per_s = 0.00526
+
+[decay_heat]
+# Way–Wigner, infinite operation: P_d/P_0 = 0.0622 t^-0.2 (t in s). Form and constants as quoted
+# in Glasstone & Sesonske, "Nuclear Reactor Engineering" — VERIFY. Approximate (about ±20 % in
+# the textbooks' own words); ANS-5.1 groups can replace it once a verified table is supplied.
+correlation = "way_wigner"
+coefficient = 0.0622
+exponent = 0.2
+# fixed decay constants (1/s), half-decade grid from 1/s down; amplitudes are fitted at start-up
+# (NNLS, relative error). No faster group: the correlation is not meant for t < 1 s, and a faster
+# group would only raise the t = 0 value (equilibrium share Σ a_j ≈ 7.8 % with this grid).
+group_lambdas_per_s = [1.0, 0.3, 0.1, 0.03, 0.01, 3.0e-3, 1.0e-3, 3.0e-4, 1.0e-4,
+                       3.0e-5, 1.0e-5, 3.0e-6, 1.0e-6, 3.0e-7, 1.0e-7]
+fit_window_s = [1.0, 1.0e6]
+
+[coolant]                          # constant properties = pwr_reference
+density_kg_m3 = 726.0
+specific_heat_J_kgK = 5500.0
+
+[core_thermal]
+fuel_density_kg_m3 = 10400.0       # = pwr_reference (UO2 ≈ 95 % TD)
+fuel_specific_heat_J_kgK = 300.0   # = pwr_reference
+average_fuel_temperature_full_power_K = 900.0   # illustrative core-average fuel temperature
+
+[hot_channel]
+enthalpy_rise_factor = 1.20        # F_ΔH — illustrative, kept below saturation (plan Q5)
+chunk_s = 1.0                      # hot rod advanced in 1 s chunks of plant time
+time_step_s = 0.1                  # v1 transient step inside a chunk
+base_preset = "pwr_reference"
+
+# Simplified protection: teaching setpoints of the kind found in textbooks, not any plant's
+# technical specifications.
+[protection]
+rod_drop_time_s = 2.0              # all banks fully inserted 2 s after a trip (simplified: linear)
+high_flux_fraction = 1.09          # 109 % (plan §4.5)
+high_pressure_Pa = 16.55e6         # illustrative
+low_pressure_Pa = 13.1e6           # illustrative
+low_flow_fraction = 0.90           # 90 % of loop flow (plan §4.5)
+high_average_temperature_K = 591.15  # T_avg,100 + 8 K — illustrative
+otdt_k1 = 1.15                     # overtemperature ΔT gains — illustrative
+otdt_k2_per_K = 0.024
+otdt_k3_per_Pa = 1.2e-7
+permissive_power_fraction = 0.10   # "at power" permissive for low p / low flow / turbine trip
+signal_delay_s = 0.5               # signal must persist this long — illustrative
+
+# ---- M3: reactor coolant system and secondary side -------------------------------------------
+# Masses of the lumped nodes are illustrative splits of a ~300 m³ RCS water inventory.
+[rcs]
+upper_plenum_mass_kg = 40000.0     # illustrative
+downcomer_mass_kg = 45000.0        # downcomer + lower plenum — illustrative
+hot_leg_mass_kg = 3000.0           # per loop — illustrative
+sg_primary_mass_kg = 30000.0       # per loop, plena + tubes, split into 2 nodes — illustrative
+cold_leg_mass_kg = 8000.0          # per loop, crossover + pump + cold leg — illustrative
+thermal_expansion_per_K = 3.0e-3   # volumetric β of water near 15.5 MPa, 300 °C — VERIFY
+
+[pumps]
+coastdown_time_constant_s = 12.0   # τ in W = W0/(1 + t/τ) — illustrative
+start_time_s = 20.0                # speed ramp 0 → 1 after a start — illustrative
+natural_circulation_fraction = 0.04  # floor of a stopped loop's flow (simplified) — illustrative
+
+[pressurizer]
+volume_m3 = 51.0                   # 1 800 ft³ class (T&K Vol. I) — VERIFY
+initial_level_fraction = 0.55      # illustrative
+liquid_density_kg_m3 = 594.0       # saturated liquid at 15.5 MPa — VERIFY (steam tables)
+liquid_specific_heat_J_kgK = 8900.0  # saturated liquid at 15.5 MPa — VERIFY (steam tables)
+steam_density_kg_m3 = 101.9        # saturated steam at 15.5 MPa — VERIFY (steam tables)
+latent_heat_J_kg = 0.966e6         # h_fg at 15.5 MPa — VERIFY (steam tables)
+heat_loss_W = 150.0e3              # balanced by the base heater power — illustrative
+max_heater_W = 1.8e6               # illustrative
+max_spray_kg_s = 40.0              # illustrative
+
+[steam_generators]
+full_power_steam_pressure_Pa = 6.9e6   # T_sat = 558.0 K (285 °C) — VERIFY (T&K Vol. I)
+latent_heat_J_kg = 1.51e6          # h_fg near 6.9 MPa — VERIFY (steam tables)
+water_mass_kg = 45000.0            # secondary inventory per SG — illustrative
+water_specific_heat_J_kgK = 5400.0 # illustrative
+metal_heat_capacity_J_K = 1.0e8    # tubes and shell taking part in the transient — illustrative
+nominal_level_fraction = 0.50      # narrow range
+level_span_kg = 20000.0            # water mass change over the narrow range — illustrative
+swell_gain = 0.10                  # level swell per unit step in steam-flow fraction — illustrative
+swell_time_constant_s = 10.0       # illustrative
+no_load_average_temperature_K = 564.75   # 291.6 °C no-load T_avg (T_avg program) — illustrative
+
+[turbine]
+efficiency = 0.337                 # P_e / steam energy above feedwater (~1 150 MWe) — illustrative
+load_ramp_per_min = 5.0            # %/min ramp limit of the load reference — illustrative
+governor_gain_per_s = 0.2          # valve opening rate per unit load error — illustrative
+trip_closing_time_s = 0.3          # stop valves — illustrative
+rotor_coastdown_time_constant_s = 600.0  # illustrative
+
+[feedwater]
+temperature_K = 500.0              # 227 °C final feedwater — VERIFY (T&K Vol. I)
+level_gain_kg_s = 400.0            # kg/s per unit level error — illustrative
+level_integral_kg_s2 = 4.0         # illustrative
+max_flow_fraction = 1.5            # of the full-power flow per SG
+
+[steam_dump]
+opening_pressure_Pa = 7.6e6        # illustrative
+proportional_band_Pa = 0.3e6       # fully open 0.3 MPa above opening — illustrative
+capacity_fraction = 0.40           # of full-power steam flow — illustrative
+
+# ---- M4: automatic control and the annunciator ----------------------------------------------
+[control]
+rod_deadband_K = 0.8               # T_avg − T_ref deadband — illustrative
+rod_full_speed_error_K = 3.0       # rods at full speed beyond this error — illustrative
+heater_band_Pa = 0.15e6            # heaters full this far below the setpoint — illustrative
+spray_start_Pa = 0.10e6            # spray starts this far above the setpoint — illustrative
+spray_full_Pa = 0.35e6             # spray full this far above the setpoint — illustrative
+
+[annunciator]
+pressure_deviation_Pa = 0.25e6     # illustrative
+pressurizer_level_high = 0.80      # illustrative
+pressurizer_level_low = 0.20       # illustrative
+sg_level_deviation = 0.10          # illustrative
+average_temperature_deviation_K = 3.0  # illustrative
+
+[runtime]
+time_step_s = 0.02                 # fixed plant physics step (20 ms of plant time)
+trend_interval_s = 1.0
+trend_buffer_s = 3600.0

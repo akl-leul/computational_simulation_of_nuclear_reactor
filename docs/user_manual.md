@@ -1,6 +1,6 @@
 # RADTHERM User Manual
 
-Version 1.0.0 · Group 3, Department of Nuclear Engineering, Shaggar Institute of Technology
+Version 2.0.0 · Group 3, Department of Nuclear Engineering, Shaggar Institute of Technology
 
 > ⚠️ **Educational use only.** RADTHERM is a teaching tool. It is **not** for licensing, safety
 > qualification or operational decisions. Its models are *numerically verified* against
@@ -249,6 +249,7 @@ drawings keep their own colours so they print well.
 | `Ctrl+4` | Result tab 4 |
 | `Ctrl+5` | Result tab 5 |
 | `Ctrl+6` | Result tab 6 |
+| `Ctrl+7` | Result tab 7 |
 | `Ctrl+L` | Run-log viewer |
 | `Ctrl+D` | Show / hide the Parameters panel |
 | `Ctrl+Shift+T` | Toggle light / dark theme |

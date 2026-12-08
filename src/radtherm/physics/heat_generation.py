@@ -31,7 +31,7 @@ from numpy.typing import ArrayLike, NDArray
 
 from radtherm.config.case import RadthermCase
 from radtherm.config.operating import AxialProfile
-from radtherm.config.scenarios import PowerRamp, PowerStep, Scenario
+from radtherm.config.scenarios import PowerRamp, PowerStep, Scenario, Tabulated
 from radtherm.utils.exceptions import PhysicsRangeError
 
 __all__ = [
@@ -179,6 +179,8 @@ def _power_factor_array(t: FloatArray, scenario: Scenario) -> FloatArray:
         return _NOMINAL_POWER_FACTOR + (scenario.final_power_factor - _NOMINAL_POWER_FACTOR) * (
             fraction
         )
+    if isinstance(scenario, Tabulated):
+        return np.asarray(np.interp(t, scenario.times_s, scenario.power_factor), dtype=np.float64)
     return np.full_like(t, _NOMINAL_POWER_FACTOR)
 
 
@@ -194,6 +196,7 @@ def power_factor(
     * no scenario, mass-flow step, inlet-temperature step: G = 1
     * power step (t_s, f): G = 1 for t < t_s, f for t ≥ t_s (right-continuous)
     * power ramp (t₁, t₂, f): linear from 1 at t₁ to f at t₂, constant outside
+    * tabulated (t_k, f_k): linear between breakpoints, held after the last (ADR-0002)
 
     Args:
         t_s: Time(s) since the start of the transient (s), ≥ 0.

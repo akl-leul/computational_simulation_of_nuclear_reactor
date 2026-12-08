@@ -14,3 +14,10 @@
 *.gif binary
 *.mp4 binary
 *.pdf binary
+
+# Plant add-on: large binary textures / HDRIs go through Git LFS (generated .glb files are not
+# committed; tools/assets regenerates them).
+*.hdr filter=lfs diff=lfs merge=lfs -text
+*.exr filter=lfs diff=lfs merge=lfs -text
+*.ktx2 filter=lfs diff=lfs merge=lfs -text
+*.glb binary

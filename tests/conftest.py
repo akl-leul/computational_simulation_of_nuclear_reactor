@@ -92,3 +92,15 @@ from tests.service_results import (  # noqa: E402  (after the headless env defau
 )
 
 __all__ = ["reference_case", "require_gl", "steady_result", "transient_result"]
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _isolated_user_data(tmp_path_factory: pytest.TempPathFactory) -> Iterator[None]:
+    """The generated plant assets go to a temp folder, never the real per-user cache."""
+    from radtherm.plant3d import assets
+
+    data = tmp_path_factory.mktemp("plant-assets")
+    patch = pytest.MonkeyPatch()
+    patch.setattr(assets, "default_asset_dir", lambda: data)
+    yield
+    patch.undo()

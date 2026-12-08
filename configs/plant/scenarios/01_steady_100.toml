@@ -1,0 +1,32 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Steady 100 %"
+description = """The plant at full power with all controls in automatic. Nothing happens: \
+every trend stays flat. Use it to learn the normal values (power, T_avg on its program, \
+pressurizer pressure and level, steam pressure, electric output)."""
+duration_s = 300.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[checks]]
+description = "power stays at 100 %"
+quantity = "power_fraction"
+op = "near"
+value = 1.0
+tolerance = 0.005
+at_s = 300.0
+
+[[checks]]
+description = "T_avg stays on its program"
+quantity = "tavg_error_K"
+stat = "max"
+op = "<"
+value = 0.5
+
+[[checks]]
+description = "no trip"
+quantity = "tripped"
+stat = "max"
+op = "<"
+value = 0.5

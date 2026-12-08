@@ -193,6 +193,7 @@ def test_tabs_present(window: MainWindow) -> None:
         "3D View",
         "Flow / Ride the Flow",
         "Data Table",
+        "Power Plant",  # ADR-0003
     ]
 
 

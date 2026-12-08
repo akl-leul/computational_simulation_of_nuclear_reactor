@@ -101,6 +101,12 @@ Enforced by `tests/unit/test_architecture.py` (see `docs/adr/0001-src-layout-and
 
 1. Never start a new phase, and never merge to `main`, without the user's literal `APPROVED`.
 2. Never expand scope: no full-core, CFD, boiling/CHF, neutronics, kinetics, burnup, accident analysis.
+   **Exception (approved 2026-12-07) for the v2.0 Power Plant add-on only** (`docs/plant/PLAN.md`):
+   lumped point kinetics (no spatial neutronics), a simplified decay-heat correlation, simplified
+   protection trips and plant-level lumped thermal-hydraulics are allowed, labelled educational.
+   Still out of scope: CFD, detailed two-phase flow, boiling/CHF, burnup, severe accidents,
+   real-plant replication, security details. The add-on runs M1–M10 as one phase without approval
+   stops (internal checkpoints); merging to `main` still needs `APPROVED`.
 3. Never fabricate test results, timings or numbers. Report failures.
 4. Never claim *experimental validation*; say *numerical verification*.
 5. Keep the physics core free of GUI imports.

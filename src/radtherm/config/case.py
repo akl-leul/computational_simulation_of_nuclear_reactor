@@ -125,6 +125,15 @@ class RadthermCase(FrozenModel):
         This is a validation estimate only (constant c_p), not a solver result.
         """
         op = self.operating
+        points = self.scenario.operating_points()
+        if points is not None:
+            cp = self.materials.coolant.specific_heat_J_kgK
+            q_W = op.linear_heat_rate_avg_W_m * self.geometry.heated_length_m
+            return max(
+                (op.inlet_temperature_K if t_in is None else t_in)
+                + q_W * power / (op.mass_flow_kg_s * flow * cp)
+                for power, flow, t_in in points
+            )
         power_W = (
             op.linear_heat_rate_avg_W_m
             * self.scenario.max_power_factor()

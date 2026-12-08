@@ -10,7 +10,11 @@ Hierarchy::
     ├── ConfigError         invalid or non-physical input / unreadable config file
     ├── PhysicsRangeError   a model or correlation evaluated outside its supported range
     ├── ConvergenceError    an iterative solver failed to converge (carries diagnostics)
-    └── ExportError         writing results, figures or reports failed
+    ├── ExportError         writing results, figures or reports failed
+    └── PlantError          v2.0 Power Plant add-on
+        ├── PlantConfigError    (also a ConfigError) invalid plant config or scenario
+        ├── PlantRangeError     (also a PhysicsRangeError) plant model outside its range
+        └── PlantRuntimeError   the plant runtime or the 3D engine could not do something
 """
 
 from __future__ import annotations
@@ -22,6 +26,10 @@ __all__ = [
     "ConvergenceError",
     "ExportError",
     "PhysicsRangeError",
+    "PlantConfigError",
+    "PlantError",
+    "PlantRangeError",
+    "PlantRuntimeError",
     "RadthermError",
 ]
 
@@ -78,3 +86,19 @@ class ConvergenceError(RadthermError):
 
 class ExportError(RadthermError):
     """Writing results, figures, recordings or reports failed."""
+
+
+class PlantError(RadthermError):
+    """Base class for errors of the v2.0 Power Plant add-on."""
+
+
+class PlantConfigError(PlantError, ConfigError):
+    """Invalid or non-physical plant configuration or scenario (lists every problem)."""
+
+
+class PlantRangeError(PlantError, PhysicsRangeError):
+    """A plant component model was evaluated outside its supported range."""
+
+
+class PlantRuntimeError(PlantError):
+    """The plant runtime or the 3D engine could not carry out a request."""

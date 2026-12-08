@@ -27,6 +27,8 @@ _STATE = "window/state"
 _THEME = "view/theme"
 _UNIT = "view/unit"
 _EXPORT_DIR = "export/last_dir"
+_PLANT_QUALITY = "plant/quality"
+_PLANT_DETECTED = "plant/detected_quality"
 
 
 def default_settings_path() -> Path:
@@ -116,6 +118,25 @@ class AppSettings:
     @export_dir.setter
     def export_dir(self, value: str) -> None:
         self.qsettings.setValue(_EXPORT_DIR, value)
+
+    # -- power plant --------------------------------------------------------------------------
+    @property
+    def plant_quality(self) -> str:
+        """3D plant quality choice: "auto" (default), "low", "medium" or "high"."""
+        return self._str(_PLANT_QUALITY) or "auto"
+
+    @plant_quality.setter
+    def plant_quality(self, value: str) -> None:
+        self.qsettings.setValue(_PLANT_QUALITY, value)
+
+    @property
+    def plant_detected_quality(self) -> str | None:
+        """The quality the GPU probe recommended last time (None before the first probe)."""
+        return self._str(_PLANT_DETECTED)
+
+    @plant_detected_quality.setter
+    def plant_detected_quality(self, value: str) -> None:
+        self.qsettings.setValue(_PLANT_DETECTED, value)
 
     def sync(self) -> None:
         """Write pending changes to disk."""

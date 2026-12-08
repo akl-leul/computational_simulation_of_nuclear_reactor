@@ -2,8 +2,8 @@
 
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
-**Current phase:** Phase 14 — Packaging, Docs & Release v1.0.0
-**Current step:** all 14 phases approved; v2.0 Power Plant add-on in EXECUTE on `feature/plant3d` (see `docs/plant/PROGRESS.md`)
+**Current phase:** v2.0 Power Plant add-on (`docs/plant/PLAN.md`)
+**Current step:** all 14 phases and the v2.0 Power Plant add-on approved; `main` is at `v2.0.0` (local tag, nothing pushed). Waiting for instructions.
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -24,6 +24,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ✅ approved, tags `phase-14`, `v1.0.0` | [phase-14-release.md](phases/phase-14-release.md) |
+| v2.0 | Power Plant add-on (M1–M10) | ✅ approved, tag `v2.0.0` | [plant/PLAN.md](plant/PLAN.md) |
 
 ## Decisions log
 
@@ -136,6 +137,29 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 
 - 2026-12-07 — Phase 14 `APPROVED`; merged `phase/14-release` into local `main` (`--no-ff`),
   tagged `phase-14` and `v1.0.0` (local only, not pushed, so the release workflow has not run).
+- 2026-12-07 — Plant add-on M1 (scaffold, Power Plant tab, Panda3D embedding spike) done on
+  `feature/plant3d`; details in `docs/plant/PROGRESS.md`.
+- 2026-12-07 — Plant add-on M2 (point kinetics, decay heat, core thermal, hot-rod adapter,
+  runtime) done; PV2/3/4/5/7/8 pass; decay heat uses Way–Wigner instead of ANS-5.1 (Q9
+  deviation, see `docs/plant/PROGRESS.md`).
+- 2026-12-07 — Plant add-on M3 (4-loop RCS, pumps, pressurizer, SGs, turbine, condenser,
+  feedwater, steam dump) done; PV1/PV6/PV10 pass; simplifications listed in
+  `docs/plant/PROGRESS.md`.
+- 2026-12-08 — Plant add-on M4 (control, protection trips, annunciator, 9 TOML scenarios,
+  `radtherm plant run/list` CLI) done; PV7/PV9 pass, all scenarios pass headless; the load-follow
+  T_avg check uses the 3 K alarm band (deviation noted in `docs/plant/PROGRESS.md`).
+- 2026-12-08 — Plant add-on M5 (assets as code: 23 generated assets × 3 LODs, PBR materials,
+  manifest, turntable gallery) done; every asset loads and is within its triangle budget.
+- 2026-12-08 — Plant add-on M6 (3D world, live state mapping, 5 zones, procedural PBR textures,
+  generated sky/IBL and haze; the plant tab now runs the plant) done.
+- 2026-12-08 — Plant add-on M7 (orbit/fly/walk navigation with capsule collision, teleports,
+  minimap, breadcrumbs, Enter fuel rod → 3D View / Ride the Flow and Back to plant) done.
+- 2026-12-08 — Plant add-on M8 (picking, info cards with live values, sparklines and an
+  "illustrative" badge, callout labels, x-ray, per-part cutaways, system highlight) done.
+- 2026-12-08 — Plant add-on M9 (operator console, annunciator, mimic, trends, scenario panel,
+  event log CSV, 3D control room with a live wall display, guided tour with MP4 export) done.
+- 2026-12-08 — v2.0 Power Plant add-on `APPROVED`: `feature/plant3d` merged into `main` with
+  `--no-ff` and tagged `v2.0.0` locally. Nothing pushed.
 
 ## Phase reports
 
@@ -1567,3 +1591,38 @@ Deviations from plan:
 - No installer wizard screenshots (silent install only).
 
 Next phase: after APPROVED, merge and tag `phase-14` and `v1.0.0` locally (no push); then the v2.0 Power Plant add-on on `feature/plant3d` (`docs/plant/PLAN.md`, GO already given).
+
+## Phase v2.0 — Power Plant add-on (M1–M10) — ✅ APPROVED (2026-12-08)
+
+Delivered:        The v2.0 Power Plant add-on on `feature/plant3d` (details per milestone in
+                  `docs/plant/PROGRESS.md`): lumped plant model with point kinetics, decay heat
+                  and simplified trips (educational); Panda3D plant world (mirror view by default,
+                  full screen, quality presets, .bam model cache, draw thread); control room,
+                  scenarios, guided tour; docs (`docs/plant/*.md`, generated verification
+                  report); version 2.0.0, PyInstaller bundle and `RADTHERM-Setup-2.0.0.exe`.
+Tests:            1252 passed, 1 skipped (environment-conditional) / 1253; coverage 96 %
+                  (core physics/solver coverage 99 %)
+Lint / types:     ruff ✅  (format ✅)  mypy --strict ✅
+Numerical checks:
+| Check | Expected | Got | Pass |
+|---|---|---|---|
+| Plant numerical verification report (`docs/plant/verification_report.md`) | all rows pass | 23 / 23 | ✅ |
+| Scene load, cached assets, worst quality | ≤ 10 s | 2.5 s | ✅ |
+| RAM, plant world + session (peak working set) | ≤ 2 GB | 0.87 GB | ✅ |
+| Physics worker at 10× (CPU per 60 Hz frame) | ≤ 5 ms | 2.23 ms | ✅ |
+| Hot-rod chunk (1 s plant time), median of 3 | ≤ 300 ms | 10 ms | ✅ |
+| fps, Low, 1920×1080, worst zone (assembly), p50 | ≥ 30 | 26 | ❌ |
+| p95 frame, Low, worst zone (assembly) | ≤ 50 ms | 78.6 ms | ❌ |
+| Frozen app self-test incl. plant scenario and 3D view | pass | pass | ✅ |
+| Silent install / installed cold start / uninstall leaves files | exit 0 / — / 0 | 43.0 s / 4.27 s / 0 | ✅ |
+Artifacts:        artifacts/plant/perf.md, artifacts/plant/release/build.md + build.json,
+                  artifacts/plant/m1 … m9, dist/installer/RADTHERM-Setup-2.0.0.exe (not tracked)
+Known issues:     Low budgets above fail in the assembly zone on the Iris Xe at full 1920×1080
+                  (other zones pass; the app renders Low at half resolution); Medium/High run at
+                  7–8 fps there; concrete/paint blotches; no text-to-speech; installer 227 MB
+                  (830 MB installed), not code-signed; embedded 3D view stays opt-in (black on this
+                  desktop); High ≥ 60 fps on a discrete GPU not measurable here.
+Deviations from plan: listed per milestone in `docs/plant/PROGRESS.md`; M10 adds the Panda3D
+                  draw thread, mirror-by-default, the full-screen window and the LOD-scale fix.
+Next phase:       After APPROVED: merge `feature/plant3d` into `main` with `--no-ff`, tag `v2.0.0`
+                  locally (no push).

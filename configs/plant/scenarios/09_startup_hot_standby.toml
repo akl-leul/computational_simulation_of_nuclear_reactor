@@ -1,0 +1,54 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Start-up from hot standby (shortened)"
+description = """The reactor is critical at 2 % power with the turbine off line; the steam \
+dump takes the steam. The operator withdraws a control bank a little (power rises and \
+Doppler feedback stops it below the 10 % permissive), latches the turbine, switches the rods \
+to automatic and raises the load to 20 %."""
+duration_s = 900.0
+
+[initial]
+power_fraction = 0.02
+turbine_online = false
+rod_control = "manual"
+
+[[events]]
+time_s = 20.0
+command = "MoveRodBank"
+args = { bank = "CC", target_insertion = 0.34 }
+
+[[events]]
+time_s = 180.0
+command = "LatchTurbine"
+
+[[events]]
+time_s = 180.0
+command = "SetRodControl"
+args = { auto = true }
+
+[[events]]
+time_s = 180.0
+command = "SetLoadSetpoint"
+args = { fraction = 0.2 }
+
+[[checks]]
+description = "power stays below the permissive before the turbine is on line"
+quantity = "power_fraction"
+stat = "max"
+op = "<"
+value = 0.10
+to_s = 175.0
+
+[[checks]]
+description = "20 % electric reached"
+quantity = "electric_fraction"
+op = "near"
+value = 0.2
+tolerance = 0.02
+at_s = 900.0
+
+[[checks]]
+description = "no trip"
+quantity = "tripped"
+stat = "max"
+op = "<"
+value = 0.5

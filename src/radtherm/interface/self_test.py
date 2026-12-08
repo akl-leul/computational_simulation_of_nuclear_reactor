@@ -3,13 +3,17 @@
 It exercises what a missing hidden import or plugin would break: the Qt platform and style
 plugins, the icon, the logging config and presets, both solver imports, matplotlib figures, the
 blueprint PDF, VTK rendering (interactive when OpenGL is available, else the static fallback),
-the Excel and MP4 writers and the settings file. It shows no dialog and writes a JSON report.
+the Excel and MP4 writers and the settings file. Two steps cover the v2.0 Power Plant add-on: a
+short headless plant transient (a reactor trip, with its trend check and CSV output) and the 3D
+plant view (Panda3D, simplepbr shaders and the generated assets). It shows no dialog and writes a
+JSON report.
 
 Owner: Leul A. Kassahun.
 """
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import os
@@ -26,6 +30,7 @@ from PySide6.QtWidgets import QApplication
 
 from radtherm.interface.main_window import MainWindow
 from radtherm.interface.settings import SETTINGS_ENV
+from radtherm.services.plant_service import plant3d_availability, run_plant_scenario
 from radtherm.services.types import SteadyResult
 from radtherm.utils.paths import is_frozen, user_log_dir
 from radtherm.version import __version__
@@ -47,6 +52,30 @@ MP4_FRAMES = 10
 STEP_TIMEOUT_S = 120.0
 TAB_SETTLE_S = 0.5
 EXPECTED_SUFFIXES = (".toml", ".csv", ".json", ".xlsx", ".png", ".pdf")
+PLANT_MIN_FRAMES = 5
+"""Frames the 3D plant view must render (timed) for its step to pass."""
+PLANT_SCENARIO = """# Self-test transient: simplified educational model, generic PWR.
+name = "Self-test reactor trip"
+description = "Trip at 1 s; fission power must fall below 10 % within 5 s."
+duration_s = 7.0
+record_interval_s = 1.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 1.0
+command = "ReactorTrip"
+args = { reason = "self-test" }
+
+[[checks]]
+description = "power below 10 % within 5 s"
+quantity = "power_fraction"
+op = "<"
+value = 0.10
+at_s = 6.0
+"""
 
 
 @dataclass
@@ -205,11 +234,61 @@ def run_self_test(
             raise RuntimeError(f"recording {outcome[0]}")
         return f"{MP4_FRAMES} frames, {path.stat().st_size} bytes"
 
+    def plant_scenario() -> str:
+        path = work / "selftest_trip.toml"
+        path.write_text(PLANT_SCENARIO, encoding="utf-8")
+        result, files = run_plant_scenario(path, out_dir=work / "plant")
+        if not result.passed:
+            failed = [c.check.description for c in result.checks if not c.passed]
+            raise RuntimeError(f"plant checks failed: {', '.join(failed)}")
+        if not files:
+            raise RuntimeError("no plant CSV written")
+        cause = next((c for c in result.trip_causes if c), "none")
+        return f"trip: {cause}; checks passed; {len(files)} files"
+
+    def plant_3d() -> str:
+        available, reason = plant3d_availability()
+        if not available:
+            if is_frozen():  # the installer ships the [plant] extra
+                raise RuntimeError(reason)
+            return f"skipped (not installed): {reason}"
+        win = runner.win
+        tab = win.plant
+        win.results.setCurrentWidget(tab)
+        if tab.mode is None and not tab.failure:
+            tab.start()
+        _wait(app, lambda: tab.mode is not None or bool(tab.failure))
+        if tab.mode is None:
+            raise RuntimeError(f"3D plant view did not start: {tab.failure}")
+
+        def rendered() -> bool:
+            stats = tab.view3d.stats()
+            return tab.mode is None or (stats is not None and stats.frames >= PLANT_MIN_FRAMES)
+
+        with contextlib.suppress(TimeoutError):  # reported below with the view's state
+            _wait(app, rendered)
+        info = tab.view3d.info
+        stats = tab.view3d.stats()
+        if info is None or stats is None or stats.frames < PLANT_MIN_FRAMES:
+            raise RuntimeError(
+                f"the 3D plant view rendered too few frames (mode {tab.mode}, timer "
+                f"{tab.timer.isActive()}, visible {tab.isVisible()}, {tab.message.text()})"
+            )
+        result = (
+            f"{tab.mode}, {info.renderer}, quality {tab.view3d.quality.name}, "
+            f"{stats.frames} frames, p50 {stats.p50_ms:.1f} ms"
+        )
+        win.results.setCurrentWidget(win.viewer)
+        tab.stop()
+        return result
+
     if runner.step("window", window):
         for name, action in (("steady run", steady), ("tabs", tabs)):
             runner.step(name, action)
         runner.step("results folder export", export)
         runner.step("mp4 export", mp4)
+        runner.step("plant scenario", plant_scenario)
+        runner.step("power plant 3d", plant_3d)
     if runner.window is not None:
         runner.window.close()
         _settle(app, 0.1)

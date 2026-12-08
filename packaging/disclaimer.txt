@@ -1,4 +1,5 @@
-RADTHERM 1.0.0 - educational thermal-hydraulics of a simplified PWR fuel channel
+RADTHERM 2.0.0 - educational thermal-hydraulics of a simplified PWR fuel channel
+and a generic, simplified power plant around it
 
 EDUCATIONAL USE ONLY.
 
@@ -9,6 +10,12 @@ Its models (fuel, gap and cladding conduction; a single-phase 1D coolant
 subchannel) are numerically verified against analytical solutions. They are
 NOT experimentally validated. Boiling, critical heat flux, neutronics, reactor
 kinetics, burnup and accident analysis are outside the model.
+
+The Power Plant add-on (version 2.0) is a generic, simplified 4-loop PWR with
+lumped parameters: point kinetics, a simplified decay-heat correlation,
+simplified protection trips and plant-level lumped thermal-hydraulics. It is
+not any real plant, and not for operator training or safety analysis. Its
+setpoints and many parameters are illustrative.
 
 The flow animation is a visualization of the 1D model, not CFD. The assembly
 context geometry is visual only.
