@@ -114,3 +114,7 @@ def _self_test(args: list[str]) -> int:
     app = create_app([sys.argv[0], *args])
     _LOG.info("RADTHERM self-test started")
     return run_self_test(app, lambda: create_window("pwr_reference"), report)
+
+
+if __name__ == "__main__":  # python -m radtherm.app
+    sys.exit(main())
