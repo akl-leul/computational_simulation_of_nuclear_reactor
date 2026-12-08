@@ -1,0 +1,43 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Single RCP trip"
+description = """Reactor coolant pump 1 stops at full power. Its loop flow coasts down; below \
+90 % loop flow the low-flow trip drops the rods, which trips the turbine. Decay heat goes to \
+the steam dump."""
+duration_s = 60.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 10.0
+command = "StopRCP"
+args = { loop = 1 }
+
+[[checks]]
+description = "low-flow trip"
+quantity = "trip_cause"
+op = "contains"
+value = "low RCS flow"
+at_s = 15.0
+
+[[checks]]
+description = "power below 10 % within 5 s of the trip"
+quantity = "power_fraction"
+op = "<"
+value = 0.10
+at_s = 16.0
+
+[[checks]]
+description = "loop 1 coasts down"
+quantity = "min_loop_flow_fraction"
+op = "<"
+value = 0.25
+at_s = 60.0
+
+[[checks]]
+description = "the turbine tripped with the reactor"
+quantity = "turbine_tripped"
+op = ">"
+value = 0.5
+at_s = 15.0

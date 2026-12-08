@@ -20,9 +20,17 @@ from numpy.typing import NDArray
 from radtherm.utils.exceptions import PlantRuntimeError
 
 if TYPE_CHECKING:
+    from radtherm.plant.scenarios import ScenarioResult
     from radtherm.plant3d.engine import Engine, EngineInfo, FrameStats
 
-__all__ = ["PLANT_DISCLAIMER", "PlantView3D", "ViewMode", "plant3d_availability"]
+__all__ = [
+    "PLANT_DISCLAIMER",
+    "PlantView3D",
+    "ViewMode",
+    "list_plant_scenarios",
+    "plant3d_availability",
+    "run_plant_scenario",
+]
 
 _log = logging.getLogger(__name__)
 
@@ -32,6 +40,48 @@ PLANT_DISCLAIMER = (
 """Honesty label shown on the splash, About, the plant tab and the 3D watermark."""
 
 ViewMode = Literal["embedded", "offscreen", "window"]
+
+
+def list_plant_scenarios() -> list[tuple[str, str]]:
+    """``(stem, name)`` of the bundled plant scenarios, sorted by stem.
+
+    Raises:
+        PlantConfigError: If a bundled scenario does not validate.
+    """
+    from radtherm.plant.scenarios import list_scenarios
+
+    return list_scenarios()
+
+
+def run_plant_scenario(
+    name_or_path: str | Path,
+    out_dir: Path | None = None,
+    *,
+    hot_rod: bool = False,
+    config: Path | None = None,
+) -> tuple[ScenarioResult, list[Path]]:
+    """Load and run a scenario headless; write its CSV files if ``out_dir`` is given.
+
+    Args:
+        name_or_path: A bundled scenario stem or the path of a TOML scenario file.
+        out_dir: Folder for ``trends.csv``, ``events.csv`` and ``checks.csv`` (None: no files).
+        hot_rod: Also run the hot-rod fuel-channel solver alongside the plant.
+        config: Plant TOML (None: the bundled generic 4-loop PWR).
+
+    Raises:
+        PlantConfigError: Unknown or invalid scenario or plant configuration.
+        PlantError: If the model leaves its range during the run.
+        ExportError: If the files cannot be written.
+    """
+    from radtherm.plant.config import load_plant_config
+    from radtherm.plant.scenarios import load_scenario, run_scenario, write_scenario_result
+
+    scenario = load_scenario(name_or_path)
+    cfg = load_plant_config(config)
+    _log.info("plant scenario %r: %.0f s", scenario.name, scenario.duration_s)
+    result = run_scenario(scenario, cfg, hot_rod=hot_rod)
+    files = write_scenario_result(result, out_dir) if out_dir is not None else []
+    return result, files
 
 
 def plant3d_availability() -> tuple[bool, str]:

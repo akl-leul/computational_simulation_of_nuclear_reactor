@@ -1,0 +1,43 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Turbine trip → reactor trip"
+description = """The turbine trips at full power. Above the at-power permissive this trips \
+the reactor. The steam pressure jumps until the steam dump opens; the pressurizer pressure \
+dips as the coolant cools and shrinks, then the heaters bring it back."""
+duration_s = 300.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 10.0
+command = "TurbineTrip"
+args = { reason = "generator protection (scenario)" }
+
+[[checks]]
+description = "turbine trip → reactor trip"
+quantity = "trip_cause"
+op = "contains"
+value = "turbine trip"
+at_s = 12.0
+
+[[checks]]
+description = "power below 10 % within 5 s"
+quantity = "power_fraction"
+op = "<"
+value = 0.10
+at_s = 15.0
+
+[[checks]]
+description = "the steam dump opens"
+quantity = "steam_pressure_MPa"
+stat = "max"
+op = ">"
+value = 7.6
+
+[[checks]]
+description = "pressurizer pressure dips"
+quantity = "pressurizer_pressure_MPa"
+stat = "min"
+op = "<"
+value = 14.5

@@ -1,0 +1,50 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Power ramp 50 → 80 %"
+description = """From half load the turbine load is raised to 80 % at 5 %/min. Watch the rods \
+withdraw to follow the rising T_avg program and the steam pressure fall as the load rises."""
+duration_s = 600.0
+
+[initial]
+power_fraction = 0.5
+rod_control = "auto"
+
+[[events]]
+time_s = 30.0
+command = "SetLoadSetpoint"
+args = { fraction = 0.8 }
+
+[[checks]]
+description = "80 % load reached"
+quantity = "electric_fraction"
+op = "near"
+value = 0.8
+tolerance = 0.02
+at_s = 600.0
+
+[[checks]]
+description = "T_avg follows the program: inside the T_avg-deviation alarm band (high side)"
+quantity = "tavg_error_K"
+stat = "max"
+op = "<"
+value = 3.0
+
+[[checks]]
+description = "T_avg follows the program: inside the T_avg-deviation alarm band (low side)"
+quantity = "tavg_error_K"
+stat = "min"
+op = ">"
+value = -3.0
+
+[[checks]]
+description = "the rods withdrew"
+quantity = "control_insertion"
+op = "<"
+value = 0.5
+at_s = 600.0
+
+[[checks]]
+description = "no trip"
+quantity = "tripped"
+stat = "max"
+op = "<"
+value = 0.5

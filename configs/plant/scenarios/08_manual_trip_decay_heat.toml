@@ -1,0 +1,46 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Manual trip and decay heat"
+description = """The operator trips the reactor at full power. Fission power falls within \
+seconds; what remains is decay heat (about 2.7 % after one minute and 1.4 % after half an \
+hour here, Way–Wigner), carried by the pumps to the steam generators and the steam dump."""
+duration_s = 1800.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 10.0
+command = "ReactorTrip"
+args = { reason = "manual trip (scenario)" }
+
+[[checks]]
+description = "power below 10 % within 5 s"
+quantity = "power_fraction"
+op = "<"
+value = 0.10
+at_s = 15.0
+
+[[checks]]
+description = "decay heat after 60 s ≈ 0.0622 · 60^-0.2"
+quantity = "decay_heat_fraction"
+op = "near"
+value = 0.0273
+tolerance = 0.002
+at_s = 70.0
+
+[[checks]]
+description = "decay heat after 1 790 s ≈ 0.0622 · 1790^-0.2"
+quantity = "decay_heat_fraction"
+op = "near"
+value = 0.0139
+tolerance = 0.001
+at_s = 1800.0
+
+[[checks]]
+description = "pressurizer pressure recovered"
+quantity = "pressurizer_pressure_MPa"
+op = "near"
+value = 15.5
+tolerance = 0.1
+at_s = 1800.0

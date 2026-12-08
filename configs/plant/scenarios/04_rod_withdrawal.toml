@@ -1,0 +1,43 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Rod withdrawal step"
+description = """Rod control in manual: the lead control bank is withdrawn fully. Power rises, \
+the fuel and coolant heat up and their negative feedback (Doppler, moderator) stops the rise. \
+With the turbine load unchanged the plant settles at a higher T_avg."""
+duration_s = 180.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "manual"
+
+[[events]]
+time_s = 10.0
+command = "MoveRodBank"
+args = { bank = "CD", target_insertion = 0.0 }
+
+[[checks]]
+description = "power rises"
+quantity = "power_fraction"
+stat = "max"
+op = ">"
+value = 1.01
+
+[[checks]]
+description = "the rise stays below the high-flux trip"
+quantity = "fission_fraction"
+stat = "max"
+op = "<"
+value = 1.09
+
+[[checks]]
+description = "feedback: T_avg settles higher"
+quantity = "average_temperature_K"
+op = ">"
+value = 584.5
+at_s = 180.0
+
+[[checks]]
+description = "no trip"
+quantity = "tripped"
+stat = "max"
+op = "<"
+value = 0.5

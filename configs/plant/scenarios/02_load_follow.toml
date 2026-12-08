@@ -1,0 +1,57 @@
+# Simplified educational transient — generic PWR, not any real plant.
+name = "Load follow 100 → 50 → 100 %"
+description = """The grid asks for half load, then full load again. The turbine load ramps at \
+5 %/min; the automatic rods keep T_avg on its program (it is lower at part load), the \
+pressurizer level follows the coolant's expansion and the steam pressure rises at part load."""
+duration_s = 1800.0
+
+[initial]
+power_fraction = 1.0
+rod_control = "auto"
+
+[[events]]
+time_s = 60.0
+command = "SetLoadSetpoint"
+args = { fraction = 0.5 }
+
+[[events]]
+time_s = 900.0
+command = "SetLoadSetpoint"
+args = { fraction = 1.0 }
+
+[[checks]]
+description = "half load reached"
+quantity = "electric_fraction"
+op = "near"
+value = 0.5
+tolerance = 0.02
+at_s = 850.0
+
+[[checks]]
+description = "full load again"
+quantity = "electric_fraction"
+op = "near"
+value = 1.0
+tolerance = 0.02
+at_s = 1800.0
+
+[[checks]]
+description = "T_avg follows the program: inside the T_avg-deviation alarm band (high side)"
+quantity = "tavg_error_K"
+stat = "max"
+op = "<"
+value = 3.0
+
+[[checks]]
+description = "T_avg follows the program: inside the T_avg-deviation alarm band (low side)"
+quantity = "tavg_error_K"
+stat = "min"
+op = ">"
+value = -3.0
+
+[[checks]]
+description = "no trip"
+quantity = "tripped"
+stat = "max"
+op = "<"
+value = 0.5
