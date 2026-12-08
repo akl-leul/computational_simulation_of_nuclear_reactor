@@ -14,8 +14,17 @@ import radtherm.app as app_module
 from radtherm.interface import self_test
 from radtherm.interface.main_window import MainWindow
 from radtherm.interface.settings import SETTINGS_ENV
+from radtherm.version import __version__
 
-STEPS = ["window", "steady run", "tabs", "results folder export", "mp4 export"]
+STEPS = [
+    "window",
+    "steady run",
+    "tabs",
+    "results folder export",
+    "mp4 export",
+    "plant scenario",
+    "power plant 3d",
+]
 
 
 @pytest.fixture
@@ -48,7 +57,7 @@ def test_self_test_passes(
     assert app_module.main([f"--self-test={path}"]) == 0
     data = _report(path)
     assert data["ok"] is True
-    assert data["version"] == "1.0.0"
+    assert data["version"] == __version__
     assert data["frozen"] is False
     assert data["qt_platform"] == "offscreen"
     assert data["interactive_3d"] is False
@@ -56,6 +65,8 @@ def test_self_test_passes(
     assert isinstance(steps, list)
     assert [s["name"] for s in steps] == STEPS
     assert all(s["ok"] and s["seconds"] > 0 for s in steps)
+    plant_3d = steps[-1]
+    assert "frames" in plant_3d["detail"], plant_3d  # the [plant] extra is installed here
     assert isinstance(data["shown_epoch_s"], float)
     assert data["shown_epoch_s"] >= data["started_epoch_s"]  # type: ignore[operator]
     exported = list(recorded[0].rglob("*"))
