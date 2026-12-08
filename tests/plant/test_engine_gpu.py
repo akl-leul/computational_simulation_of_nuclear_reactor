@@ -21,6 +21,7 @@ SIZE = (320, 200)
 ASSEMBLIES = 193
 MIN_FRAME_STD = 5.0
 FRAMES = 5
+LOD_TIMING_FRAMES = 15
 
 
 @pytest.fixture
@@ -229,7 +230,8 @@ def test_low_quality_preset_watermark_and_lod_scale(
         assert v.world is not None
         lods = v.world.root.findAllMatches("**/+LODNode")
         assert lods.getNumPaths() > 0
-        assert all(lods[i].node().getLodScale() == 0.5 for i in range(lods.getNumPaths()))
+        # Low halves the switch distances; Panda's factor scales the camera distance, so it is 2
+        assert all(lods[i].node().getLodScale() == 2.0 for i in range(lods.getNumPaths()))
         before = _frame(v)
         engine.set_watermark("")
         assert engine._watermark is None
@@ -282,6 +284,29 @@ def test_other_open_failures_are_not_retried(
 
 
 # ------------------------------------------------------------- mirror fast path (M10)
+def test_low_quality_draws_coarser_core_than_high(
+    require_panda: None, plant_work_dir: Path
+) -> None:
+    """Behaviour, not the factor: in the assembly zone Low must render the core faster."""
+    import time
+
+    times = {}
+    for quality in ("high", "low"):
+        v = PlantView3D()
+        v.open("offscreen", (960, 540), work_dir=plant_work_dir, quality=quality)
+        try:
+            v.set_zone("assembly")
+            for _ in range(5):
+                v.step()
+            t0 = time.perf_counter()
+            for _ in range(LOD_TIMING_FRAMES):
+                v.step()
+            times[quality] = time.perf_counter() - t0
+        finally:
+            v.close()
+    assert times["low"] < times["high"], times
+
+
 def test_offscreen_buffer_resizes_in_place_and_ram_frame_matches(
     view: PlantView3D, plant_work_dir: Path
 ) -> None:

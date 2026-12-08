@@ -437,12 +437,18 @@ class PlantWorld:
     def set_lod_scale(self, scale: float) -> int:
         """Multiply every LOD switch distance by ``scale`` (render quality).
 
+        ``scale`` < 1 switches to coarser levels sooner (Low); > 1 keeps detail further out
+        (High). Panda3D's own ``LODNode.set_lod_scale`` multiplies the *camera distance*
+        instead, so it gets ``1 / scale``.
+
         Returns:
             The number of LOD nodes changed.
         """
+        if scale <= 0.0:
+            raise ValueError(f"LOD scale must be positive, got {scale}")
         nodes = self.root.findAllMatches("**/+LODNode")
         for np_ in nodes:
-            np_.node().setLodScale(scale)
+            np_.node().setLodScale(1.0 / scale)
         return int(nodes.getNumPaths())
 
     def destroy(self) -> None:
