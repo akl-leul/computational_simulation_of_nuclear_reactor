@@ -32,6 +32,8 @@ KEY_NAMES: dict[int, str] = {
 """Qt keys the navigator listens to."""
 WHEEL_NOTCH = 120.0
 """Qt angle delta of one wheel notch (1/8 degree units)."""
+CLICK_SLOP_PX = 4.0
+"""Largest mouse travel between press and release that still counts as a click."""
 
 
 class NavInputCollector(QObject):
@@ -46,6 +48,16 @@ class NavInputCollector(QObject):
         self._jump = False
         self._drag: Literal["rotate", "pan"] | None = None
         self._last: tuple[float, float] | None = None
+        self._press: tuple[float, float] | None = None
+        self.click: tuple[float, float] | None = None
+        """Last left click (widget px) not yet taken."""
+        self.hover_pos: tuple[float, float] | None = None
+        """Mouse position over the widget (px), None outside."""
+
+    def take_click(self) -> tuple[float, float] | None:
+        """The last left click (widget px) since the previous call, if any."""
+        click, self.click = self.click, None
+        return click
 
     def take(self) -> NavInput:
         """Input since the last call (keys stay held until released)."""
@@ -61,6 +73,9 @@ class NavInputCollector(QObject):
         self.keys.clear()
         self._drag = None
         self._last = None
+        self._press = None
+        self.click = None
+        self.hover_pos = None
         self.take()
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -80,9 +95,21 @@ class NavInputCollector(QObject):
             left = event.button() == Qt.MouseButton.LeftButton
             self._drag = "rotate" if left else "pan"
             self._last = (event.position().x(), event.position().y())
+            self._press = self._last if left else None
         elif kind == QEvent.Type.MouseButtonRelease:
+            assert isinstance(event, QMouseEvent)
+            pos = (event.position().x(), event.position().y())
+            p = self._press
+            if p is not None and max(abs(pos[0] - p[0]), abs(pos[1] - p[1])) <= CLICK_SLOP_PX:
+                self.click = pos
+            self._press = None
             self._drag = None
             self._last = None
+        elif kind == QEvent.Type.MouseMove and self._drag is None:
+            assert isinstance(event, QMouseEvent)
+            self.hover_pos = (event.position().x(), event.position().y())
+        elif kind == QEvent.Type.Leave:
+            self.hover_pos = None
         elif kind == QEvent.Type.MouseMove and self._drag is not None:
             assert isinstance(event, QMouseEvent)
             pos = (event.position().x(), event.position().y())

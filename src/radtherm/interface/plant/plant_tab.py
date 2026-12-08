@@ -47,11 +47,13 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
+from radtherm.interface.plant.info_card import InfoCardPanel
 from radtherm.interface.plant.minimap import Minimap
 from radtherm.interface.plant.nav_input import NavInputCollector
 from radtherm.services.plant_service import (
     NAV_MODES,
     PLANT_DISCLAIMER,
+    SYSTEMS,
     PlantSession,
     PlantView3D,
     breadcrumbs,
@@ -74,6 +76,10 @@ ROD_ZONES = ("vessel", "assembly")
 """Zones from which "Enter fuel rod" is offered (the next level down is the rod)."""
 UP_KEY = "Backspace"
 CRUMB_SEP = "> "
+HOVER_EVERY_FRAMES = 6
+"""Hover picking runs every this many frames (a ray cast against the whole plant)."""
+CARD_REFRESH_FRAMES = 10
+"""The info card's live values refresh every this many frames."""
 ZONE_TITLES = {
     "site": "Site",
     "containment": "Containment",
@@ -189,6 +195,21 @@ class PlantTab(QWidget):
         nav.addLayout(self.crumbs)
         nav.addStretch(1)
         nav.addWidget(self.rod_button)
+        self.xray_button = QPushButton("X-ray")
+        self.xray_button.setCheckable(True)
+        self.xray_button.setToolTip("See through the containment, turbine hall and vessel shells")
+        self.xray_button.toggled.connect(self._xray_toggled)
+        self.labels_button = QPushButton("Labels")
+        self.labels_button.setCheckable(True)
+        self.labels_button.setToolTip("Callout labels on the major parts of this zone")
+        self.system_box = QComboBox()
+        self.system_box.addItem("Highlight: none", None)
+        for system in SYSTEMS:
+            self.system_box.addItem(f"Highlight: {system}", system)
+        self.system_box.currentIndexChanged.connect(self._system_changed)
+        nav.addWidget(self.xray_button)
+        nav.addWidget(self.labels_button)
+        nav.addWidget(self.system_box)
         self.nav_bar = QWidget()
         self.nav_bar.setLayout(nav)
         self.nav_bar.setEnabled(False)
@@ -207,6 +228,12 @@ class PlantTab(QWidget):
         view.addWidget(self.message, 1)
         side = QVBoxLayout()
         side.addWidget(self.minimap)
+        self.card = InfoCardPanel()
+        self.card.setMaximumWidth(320)
+        self.card.focusRequested.connect(self._focus)
+        self.card.cutawayToggled.connect(self._cutaway)
+        self.card.closed.connect(self._card_closed)
+        side.addWidget(self.card)
         side.addStretch(1)
         view.addLayout(side)
         lay.addLayout(view, 1)
@@ -288,6 +315,16 @@ class PlantTab(QWidget):
         self.timer.stop()
         self.nav_bar.setEnabled(False)
         self.nav_input.clear()
+        self.card.blockSignals(True)
+        self.card.close_card()
+        self.card.blockSignals(False)
+        for b in (self.xray_button, self.labels_button):
+            b.blockSignals(True)
+            b.setChecked(False)
+            b.blockSignals(False)
+        self.system_box.blockSignals(True)
+        self.system_box.setCurrentIndex(0)
+        self.system_box.blockSignals(False)
         if self.session is not None:
             self.session.stop()
             self.session = None
@@ -305,6 +342,13 @@ class PlantTab(QWidget):
             inp = self.nav_input.take() if self.mode == "mirror" else None
             self.view3d.navigate(inp, dt)
             self._sync_nav()
+            self._pointer()
+            if self.labels_button.isChecked():
+                self.view3d.show_labels(True)
+            elif self.view3d.interaction is not None and self.view3d.interaction.overlay:
+                self.view3d.show_labels(False)
+            if self.card.key is not None and self._frames % CARD_REFRESH_FRAMES == 0:
+                self.card.refresh(self.view3d.card(self.card.key), self.view3d.card_history())
             self.view3d.step()
             if self.mode == "mirror":
                 self._mirror_frame()
@@ -317,6 +361,74 @@ class PlantTab(QWidget):
         self._frames += 1
         if self._frames % STATS_INTERVAL_FRAMES == 0:
             self._show_status()
+
+    # -- interaction (M8) ---------------------------------------------------------------------
+    def _mirror_ndc(self, pos: tuple[float, float] | None) -> tuple[float, float] | None:
+        """Mirror-label pixel → view point (−1 … 1, y up), None outside the picture."""
+        pix = self.mirror.pixmap()
+        if pos is None or pix is None or pix.isNull():
+            return None
+        ratio = pix.devicePixelRatio() or 1.0
+        w, h = pix.width() / ratio, pix.height() / ratio
+        ox, oy = (self.mirror.width() - w) / 2.0, (self.mirror.height() - h) / 2.0
+        nx, ny = 2.0 * (pos[0] - ox) / w - 1.0, 1.0 - 2.0 * (pos[1] - oy) / h
+        return (nx, ny) if abs(nx) <= 1.0 and abs(ny) <= 1.0 else None
+
+    def _pointer(self) -> None:
+        if self.mode == "mirror":
+            click = self._mirror_ndc(self.nav_input.take_click())
+            hover = self._mirror_ndc(self.nav_input.hover_pos)
+        else:
+            click, hover = self.view3d.take_pointer()
+        if click is not None:
+            self.pick_at(*click)
+        if self._frames % HOVER_EVERY_FRAMES == 0:
+            self.view3d.hover(self.view3d.pick(*hover) if hover is not None else None)
+
+    def pick_at(self, nx: float, ny: float) -> str | None:
+        """Select the part under a view point and show its card (empty space closes it)."""
+        key = self.view3d.pick(nx, ny)
+        self.select_part(key)
+        return key
+
+    def select_part(self, key: str | None) -> None:
+        """Show a part's card (None closes the card)."""
+        if key is None:
+            self.card.close_card()
+            return
+        if self.system_box.currentIndex() != 0:
+            self.system_box.blockSignals(True)
+            self.system_box.setCurrentIndex(0)
+            self.system_box.blockSignals(False)
+        card = self.view3d.select(key)
+        assert card is not None
+        self.card.show_card(card, can_cut=self.view3d.has_cutaway(key), cut=self.view3d.is_cut(key))
+
+    def _card_closed(self) -> None:
+        if self.view3d.is_open:
+            self.view3d.select(None)
+
+    def _focus(self, key: str) -> None:
+        if self.view3d.is_open:
+            self.view3d.focus(key)
+
+    def _cutaway(self, key: str, on: bool) -> None:
+        if self.view3d.is_open:
+            self.view3d.set_cutaway(key, on)
+
+    def _xray_toggled(self, on: bool) -> None:
+        if self.view3d.is_open:
+            self.view3d.set_xray(on)
+
+    def _system_changed(self) -> None:
+        if not self.view3d.is_open:
+            return
+        system = self.system_box.currentData()
+        if system is not None:
+            self.card.blockSignals(True)
+            self.card.close_card()
+            self.card.blockSignals(False)
+        self.view3d.highlight_system(system)
 
     # -- navigation ---------------------------------------------------------------------------
     def _mode_changed(self) -> None:
