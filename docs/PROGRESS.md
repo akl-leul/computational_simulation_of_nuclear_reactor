@@ -3,7 +3,7 @@
 > Single source of truth for project status (Hard Rule 7). Updated at every PLAN, REPORT and APPROVED step.
 
 **Current phase:** v2.0 Power Plant add-on (`docs/plant/PLAN.md`)
-**Current step:** all 14 phases approved; v2.0 Power Plant add-on in EXECUTE on `feature/plant3d` (see `docs/plant/PROGRESS.md`)
+**Current step:** all 14 phases and the v2.0 Power Plant add-on approved; `main` is at `v2.0.0` (local tag, nothing pushed). Waiting for instructions.
 
 Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ approved & merged
 
@@ -24,6 +24,7 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 | 12 | Desktop GUI (PySide6) | ✅ approved, tag `phase-12` | [phase-12-gui.md](phases/phase-12-gui.md) |
 | 13 | Hardening & Polish | ✅ approved, tag `phase-13` | [phase-13-hardening.md](phases/phase-13-hardening.md) |
 | 14 | Packaging, Docs & Release v1.0.0 | ✅ approved, tags `phase-14`, `v1.0.0` | [phase-14-release.md](phases/phase-14-release.md) |
+| v2.0 | Power Plant add-on (M1–M10) | ✅ approved, tag `v2.0.0` | [plant/PLAN.md](plant/PLAN.md) |
 
 ## Decisions log
 
@@ -157,6 +158,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   "illustrative" badge, callout labels, x-ray, per-part cutaways, system highlight) done.
 - 2026-12-08 — Plant add-on M9 (operator console, annunciator, mimic, trends, scenario panel,
   event log CSV, 3D control room with a live wall display, guided tour with MP4 export) done.
+- 2026-12-08 — v2.0 Power Plant add-on `APPROVED`: `feature/plant3d` merged into `main` with
+  `--no-ff` and tagged `v2.0.0` locally. Nothing pushed.
 
 ## Phase reports
 
@@ -1589,7 +1592,7 @@ Deviations from plan:
 
 Next phase: after APPROVED, merge and tag `phase-14` and `v1.0.0` locally (no push); then the v2.0 Power Plant add-on on `feature/plant3d` (`docs/plant/PLAN.md`, GO already given).
 
-## Phase v2.0 — Power Plant add-on (M1–M10) — READY FOR REVIEW
+## Phase v2.0 — Power Plant add-on (M1–M10) — ✅ APPROVED (2026-12-08)
 
 Delivered:        The v2.0 Power Plant add-on on `feature/plant3d` (details per milestone in
                   `docs/plant/PROGRESS.md`): lumped plant model with point kinetics, decay heat

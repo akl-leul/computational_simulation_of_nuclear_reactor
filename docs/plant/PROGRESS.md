@@ -14,7 +14,7 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M7 Navigation and hand-off | ✅ checkpoint passed |
 | M8 Interaction | ✅ checkpoint passed |
 | M9 Control room, console, tour | ✅ checkpoint passed |
-| M10 Hardening, packaging, docs | 🔎 ready for review (awaiting APPROVED) |
+| M10 Hardening, packaging, docs | ✅ approved 2026-12-08, merged, tag `v2.0.0` |
 
 ## Notes
 
