@@ -22,7 +22,12 @@ from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QGuiApplication, QHideEvent, QImage, QPixmap, QResizeEvent, QShowEvent
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
 
-from radtherm.services.plant_service import PLANT_DISCLAIMER, PlantView3D, plant3d_availability
+from radtherm.services.plant_service import (
+    PLANT_DISCLAIMER,
+    PlantSession,
+    PlantView3D,
+    plant3d_availability,
+)
 from radtherm.utils.exceptions import RadthermError
 
 __all__ = ["FRAME_INTERVAL_MS", "PlantTab", "uses_mirror"]
@@ -57,11 +62,21 @@ class _NativeHost(QWidget):
 
 
 class PlantTab(QWidget):
-    """The Power Plant workspace (M1: the 3D view and its status line)."""
+    """The Power Plant workspace: the running plant shown in the 3D view, and a status line.
 
-    def __init__(self, parent: QWidget | None = None, *, work_dir: Path | None = None) -> None:
+    Args:
+        parent: Parent widget.
+        work_dir: Folder for the generated 3D assets (default: the per-user cache).
+        hot_rod: Run the hot-rod fuel-channel solver alongside the plant.
+    """
+
+    def __init__(
+        self, parent: QWidget | None = None, *, work_dir: Path | None = None, hot_rod: bool = True
+    ) -> None:
         super().__init__(parent)
         self.view3d = PlantView3D()
+        self.session: PlantSession | None = None
+        self.hot_rod = hot_rod
         self.work_dir = work_dir
         self.mode: str | None = None
         self.failure: str = ""
@@ -122,6 +137,7 @@ class PlantTab(QWidget):
                 self.view3d.close()
                 continue
             self.mode = candidate
+            self._start_session()
             self.timer.start()
             self._show_status()
             return True
@@ -156,15 +172,26 @@ class PlantTab(QWidget):
         height = max(widget.height(), _MIN_VIEW_PX[1])
         return int(width * ratio), int(height * ratio)
 
+    def _start_session(self) -> None:
+        if self.session is None:
+            self.session = PlantSession(self.view3d.cfg, hot_rod=self.hot_rod)
+        if not self.session.running:
+            self.session.start()
+
     def stop(self) -> None:
-        """Stop the frames and close the 3D view."""
+        """Stop the frames and the plant, and close the 3D view."""
         self.timer.stop()
+        if self.session is not None:
+            self.session.stop()
+            self.session = None
         self.view3d.close()
         self.mode = None
 
     # -- frames -------------------------------------------------------------------------------
     def _tick(self) -> None:
         try:
+            if self.session is not None:
+                self.view3d.update(self.session.latest())
             self.view3d.step()
             if self.mode == "mirror":
                 self._mirror_frame()

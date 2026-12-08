@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Literal
 
 import numpy as np
 from numpy.typing import NDArray
@@ -20,11 +20,19 @@ from numpy.typing import NDArray
 from radtherm.utils.exceptions import PlantRuntimeError
 
 if TYPE_CHECKING:
+    from radtherm.plant.commands import Command
+    from radtherm.plant.config import PlantConfig
+    from radtherm.plant.runtime import PlantRuntime
     from radtherm.plant.scenarios import ScenarioResult
+    from radtherm.plant.state import PlantState
     from radtherm.plant3d.engine import Engine, EngineInfo, FrameStats
+    from radtherm.plant3d.mapping import VisualState
+    from radtherm.plant3d.world import PlantWorld
 
 __all__ = [
     "PLANT_DISCLAIMER",
+    "ZONES",
+    "PlantSession",
     "PlantView3D",
     "ViewMode",
     "list_plant_scenarios",
@@ -40,6 +48,55 @@ PLANT_DISCLAIMER = (
 """Honesty label shown on the splash, About, the plant tab and the 3D watermark."""
 
 ViewMode = Literal["embedded", "offscreen", "window"]
+ZoneName = Literal["site", "containment", "vessel", "assembly", "turbine_hall"]
+ZONES: tuple[ZoneName, ...] = ("site", "containment", "vessel", "assembly", "turbine_hall")
+"""The 3D zones, coarse to fine (the single rod is the PyVista hand-off, M7)."""
+CAMERA_NEAR_M = 0.05
+CAMERA_FAR_M = 6000.0
+
+
+class PlantSession:
+    """The running plant: a :class:`~radtherm.plant.runtime.PlantRuntime` on its threads.
+
+    The GUI submits commands and reads :meth:`latest` from its frame timer.
+    """
+
+    def __init__(
+        self,
+        cfg: PlantConfig | None = None,
+        *,
+        hot_rod: bool = True,
+        power_fraction: float = 1.0,
+        rod_auto: bool = True,
+    ) -> None:
+        from radtherm.plant.config import load_plant_config
+        from radtherm.plant.runtime import PlantRuntime
+
+        self.cfg = cfg or load_plant_config()
+        self.runtime: PlantRuntime = PlantRuntime(
+            self.cfg, hot_rod=hot_rod, power_fraction=power_fraction, rod_auto=rod_auto
+        )
+
+    def start(self) -> None:
+        """Start the physics (and hot-rod) threads."""
+        self.runtime.start()
+
+    def stop(self) -> None:
+        """Stop the threads."""
+        self.runtime.stop()
+
+    @property
+    def running(self) -> bool:
+        """Whether the physics thread is alive."""
+        return self.runtime.running
+
+    def submit(self, command: Command) -> None:
+        """Queue a plant or time-control command."""
+        self.runtime.submit(command)
+
+    def latest(self) -> PlantState:
+        """The newest published snapshot."""
+        return self.runtime.bus.latest()
 
 
 def list_plant_scenarios() -> list[tuple[str, str]]:
@@ -101,6 +158,10 @@ class PlantView3D:
     def __init__(self) -> None:
         self._engine: Engine | None = None
         self.instances = 0
+        self.world: PlantWorld | None = None
+        self.zone: ZoneName = "site"
+        self.visual: VisualState | None = None
+        self._last_time_s: float | None = None
 
     @property
     def is_open(self) -> bool:
@@ -121,27 +182,93 @@ class PlantView3D:
         pbr: bool = True,
         shadows: bool = True,
         work_dir: Path | None = None,
+        cfg: PlantConfig | None = None,
     ) -> EngineInfo:
-        """Open the engine's render target and build the scene.
+        """Open the engine's render target and build the plant world.
+
+        Args:
+            mode: Embedded in ``parent_handle``, off-screen buffer, or own window.
+            size: Width, height (px).
+            parent_handle: Native window handle for ``"embedded"``.
+            pbr: simplepbr shading (False: fixed function, very old GPUs).
+            shadows: Sun shadows (needs ``pbr``).
+            work_dir: Folder for the generated assets (``<work_dir>/assets``); default: the
+                per-user asset cache.
+            cfg: Plant configuration (default: the bundled generic 4-loop PWR).
 
         Raises:
             PlantRuntimeError: If Panda3D is missing or the driver refuses the window.
+            PlantConfigError: If the plant or asset configuration is invalid.
+            ExportError: If the assets cannot be generated.
         """
         ok, reason = plant3d_availability()
         if not ok:
             raise PlantRuntimeError(reason)
+        from radtherm.plant.config import load_plant_config
+        from radtherm.plant3d.assets import ensure_assets
         from radtherm.plant3d.engine import get_engine
-        from radtherm.plant3d.world import build_spike_scene
+        from radtherm.plant3d.sky import make_environment
+        from radtherm.plant3d.world import SKY, SUN_HPR, PlantWorld
 
+        self.cfg = cfg or load_plant_config()
+        assets = ensure_assets(work_dir / "assets" if work_dir is not None else None)
         engine = get_engine()
         if engine.is_open:
             engine.close()
         info = engine.open(mode, size, parent_handle=parent_handle, pbr=pbr, shadows=shadows)
         self._engine = engine
-        scene = build_spike_scene(engine.base, work_dir)
-        self._scene_root: Any = scene.root
-        self.instances = scene.instances
+        if self.world is not None:
+            self.world.destroy()
+        self.world = PlantWorld(
+            engine.base.loader,
+            engine.base.render,
+            assets,
+            tuple(b.name for b in self.cfg.rod_banks),
+            self.cfg.loops,
+        )
+        self.world.add_lights()
+        engine.base.setBackgroundColor(*SKY)
+        if pbr:
+            env = make_environment(SUN_HPR)
+            engine.set_environment(env.env_map)
+            self.world.add_sky(env)
+        self.instances = sum(self.world.counts.values())
+        self._last_time_s = None
+        self.set_zone("site")
         return info
+
+    def set_zone(self, zone: ZoneName) -> None:
+        """Show a zone and move the camera to its default view.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        if self.world is None or self._engine is None:
+            raise PlantRuntimeError("the 3D plant view is not open")
+        preset = self.world.set_zone(zone)
+        base = self._engine.base
+        base.cam.setPos(*preset.pos)
+        base.cam.lookAt(*preset.target)
+        base.camLens.setNearFar(CAMERA_NEAR_M, CAMERA_FAR_M)
+        self.zone = zone
+
+    def update(self, state: PlantState) -> VisualState:
+        """Show a plant snapshot (call before :meth:`step`); animations advance by plant time.
+
+        Raises:
+            PlantRuntimeError: If the view is closed.
+        """
+        if self.world is None:
+            raise PlantRuntimeError("the 3D plant view is not open")
+        from radtherm.plant3d.mapping import visual_state
+
+        vis = visual_state(state, self.cfg)
+        last = self._last_time_s
+        dt = max(state.time_s - last, 0.0) if last is not None else 0.0
+        self.world.apply(vis, dt)
+        self._last_time_s = state.time_s
+        self.visual = vis
+        return vis
 
     def step(self) -> None:
         """Render one frame (no-op when closed)."""
@@ -179,10 +306,10 @@ class PlantView3D:
 
     def close(self) -> None:
         """Close the render target and drop the scene."""
+        if self.world is not None:
+            self.world.destroy()
+            self.world = None
         if self._engine is not None:
-            root = getattr(self, "_scene_root", None)
-            if root is not None:
-                root.removeNode()
-                self._scene_root = None
             self._engine.close()
         self._engine = None
+        self.visual = None

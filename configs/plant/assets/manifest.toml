@@ -5,7 +5,7 @@
 #   switch_m  - camera distance (m) up to which LOD0 / LOD1 / LOD2 is shown
 #   instanced - drawn many times through instancing
 
-generator_version = 1
+generator_version = 2
 
 [[asset]]
 id = "terrain"
@@ -213,3 +213,48 @@ budget = [20000, 6000, 1000]
 switch_m = [15, 50, 200]
 instanced = true
 description = "Steel stair with handrails."
+
+[[asset]]
+id = "rcca"
+title = "Rod cluster control assembly"
+zone = "vessel"
+budget = [6000, 1500, 100]
+switch_m = [6, 20, 80]
+instanced = true
+description = "24 absorber rodlets on a spider, moved by the drive mechanism; inserted rods absorb neutrons."
+
+[[asset]]
+id = "particle"
+title = "Flow particle"
+zone = "any"
+budget = [200, 80, 20]
+switch_m = [10, 40, 150]
+instanced = true
+description = "Tracer showing the coolant flow; its speed follows the loop mass flow (a visualisation of the lumped model, not CFD)."
+
+[[asset]]
+id = "plume"
+title = "Cooling-tower plume"
+zone = "site"
+budget = [2000, 600, 100]
+switch_m = [300, 1000, 4000]
+instanced = true
+description = "Water vapour leaving the cooling tower; its size follows the heat rejected."
+
+[[asset]]
+id = "beacon"
+title = "Alarm beacon"
+zone = "any"
+budget = [300, 120, 60]
+switch_m = [30, 120, 500]
+instanced = true
+description = "Flashes while an alarm is unacknowledged or the reactor is tripped."
+
+[[asset]]
+id = "water_surface"
+title = "Water level"
+zone = "any"
+budget = [300, 150, 40]
+switch_m = [30, 90, 400]
+instanced = true
+description = "Free surface in the pressurizer and the steam generators; it moves with the level."

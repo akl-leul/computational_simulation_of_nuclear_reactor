@@ -133,6 +133,13 @@ class SecondaryState:
         """Total steam to the turbine."""
         return float(sum(self.turbine_flow_kg_s))
 
+    @property
+    def steam_temperature_K(self) -> tuple[float, ...]:
+        """Saturation temperature of each SG's steam (IF97, from its pressure)."""
+        from radtherm.plant.water import t_sat_K
+
+        return tuple(t_sat_K(p) for p in self.steam_pressure_Pa)
+
 
 @dataclass(frozen=True)
 class PlantState:

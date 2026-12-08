@@ -41,6 +41,7 @@ from radtherm.plant3d.meshgen import (
 
 __all__ = [
     "GENERATORS",
+    "LEGS",
     "LEVELS",
     "LOOP_RCP_BASE_Z",
     "LOOP_RCP_XY",
@@ -50,40 +51,54 @@ __all__ = [
     "NOZZLE_Z",
     "Parts",
     "build_lods",
+    "loop_leg_paths",
 ]
 
 LEVELS = 3
 """Levels of detail per asset (LOD0 finest)."""
+CUT_START_DEG = 295.0
+CUT_SWEEP_DEG = 270.0
+"""Cutaways keep 295° … 205° (through 0°): the open quadrant is centred on azimuth 250°, the
+direction the inside-zone cameras look from (between loop 3's hot leg and loop 4's pump)."""
 
 # --------------------------------------------------------------------------- materials
 # Linear base colours; metallic / roughness per glTF metallic-roughness.
 MATERIALS: dict[str, Material] = {
     m.name: m
     for m in (
-        Material("concrete", (0.60, 0.60, 0.58, 1.0), 0.0, 0.92),
-        Material("concrete_dark", (0.42, 0.42, 0.41, 1.0), 0.0, 0.95),
-        Material("ground", (0.22, 0.30, 0.17, 1.0), 0.0, 1.0),
-        Material("asphalt", (0.10, 0.10, 0.11, 1.0), 0.0, 0.85),
-        Material("steel", (0.56, 0.57, 0.58, 1.0), 0.9, 0.35),
-        Material("stainless", (0.70, 0.71, 0.72, 1.0), 1.0, 0.25),
-        Material("carbon_steel", (0.30, 0.31, 0.32, 1.0), 0.8, 0.55),
-        Material("paint_green", (0.18, 0.38, 0.26, 1.0), 0.1, 0.55),
-        Material("paint_grey", (0.45, 0.48, 0.50, 1.0), 0.1, 0.5),
-        Material("paint_blue", (0.12, 0.25, 0.48, 1.0), 0.1, 0.5),
-        Material("paint_yellow", (0.85, 0.65, 0.08, 1.0), 0.1, 0.5),
-        Material("cladding", (0.75, 0.76, 0.78, 1.0), 0.6, 0.45),
-        Material("roof", (0.32, 0.34, 0.36, 1.0), 0.5, 0.6),
-        Material("zircaloy", (0.70, 0.72, 0.74, 1.0), 0.8, 0.3),
-        Material("inconel", (0.62, 0.60, 0.55, 1.0), 0.9, 0.35),
-        Material("copper", (0.80, 0.45, 0.25, 1.0), 1.0, 0.35),
-        Material("insulation", (0.85, 0.85, 0.82, 1.0), 0.0, 0.8),
+        Material("concrete", (0.60, 0.60, 0.58, 1.0), 0.0, 0.88, texture="concrete", tile_m=8.0),
+        Material(
+            "concrete_dark", (0.42, 0.42, 0.41, 1.0), 0.0, 0.92, texture="concrete", tile_m=8.0
+        ),
+        Material("ground", (0.20, 0.28, 0.14, 1.0), 0.0, 0.95, texture="grass", tile_m=40.0),
+        Material("asphalt", (0.09, 0.09, 0.10, 1.0), 0.0, 0.85, texture="asphalt", tile_m=16.0),
+        Material("steel", (0.56, 0.57, 0.58, 1.0), 0.9, 0.38, texture="brushed", tile_m=1.5),
+        Material("stainless", (0.70, 0.71, 0.72, 1.0), 1.0, 0.28, texture="brushed", tile_m=1.0),
+        Material("carbon_steel", (0.30, 0.31, 0.32, 1.0), 0.8, 0.55, texture="mottled", tile_m=2.0),
+        Material("paint_green", (0.18, 0.38, 0.26, 1.0), 0.1, 0.5, texture="painted", tile_m=2.0),
+        Material("paint_grey", (0.45, 0.48, 0.50, 1.0), 0.1, 0.5, texture="painted", tile_m=2.0),
+        Material("paint_blue", (0.12, 0.25, 0.48, 1.0), 0.1, 0.45, texture="painted", tile_m=2.0),
+        Material("paint_yellow", (0.85, 0.65, 0.08, 1.0), 0.1, 0.5, texture="painted", tile_m=1.0),
+        Material("cladding", (0.75, 0.76, 0.78, 1.0), 0.6, 0.45, texture="cladding", tile_m=2.0),
+        Material("roof", (0.32, 0.34, 0.36, 1.0), 0.5, 0.6, texture="roof", tile_m=2.4),
+        Material("zircaloy", (0.70, 0.72, 0.74, 1.0), 0.8, 0.3, texture="brushed", tile_m=0.5),
+        Material("inconel", (0.62, 0.60, 0.55, 1.0), 0.9, 0.35, texture="brushed", tile_m=0.5),
+        Material("copper", (0.80, 0.45, 0.25, 1.0), 1.0, 0.35, texture="brushed", tile_m=1.0),
+        Material(
+            "insulation", (0.80, 0.81, 0.80, 1.0), 0.7, 0.45, texture="insulation", tile_m=1.0
+        ),
         Material("glass", (0.45, 0.60, 0.70, 0.35), 0.0, 0.05),
         Material("screen", (0.05, 0.08, 0.10, 1.0), 0.0, 0.2, emissive=(0.05, 0.25, 0.35)),
-        Material("panel", (0.70, 0.72, 0.70, 1.0), 0.1, 0.6),
+        Material("panel", (0.70, 0.72, 0.70, 1.0), 0.1, 0.6, texture="painted", tile_m=2.0),
         Material("rubber", (0.04, 0.04, 0.04, 1.0), 0.0, 0.9),
-        Material("grating", (0.40, 0.40, 0.38, 1.0), 0.9, 0.6),
+        Material("grating", (0.40, 0.40, 0.38, 1.0), 0.9, 0.6, texture="grating", tile_m=0.3),
+        Material("vapour", (0.92, 0.93, 0.95, 0.35), 0.0, 1.0),
+        Material("beacon_red", (0.8, 0.05, 0.03, 1.0), 0.0, 0.4, emissive=(0.6, 0.0, 0.0)),
+        Material("water", (0.10, 0.35, 0.65, 0.55), 0.0, 0.05),
     )
 }
+"""The asset palette. Textured materials name a recipe of :mod:`radtherm.plant3d.textures`;
+their factors are the mean values the textures are built from."""
 
 
 def _m(name: str) -> Material:
@@ -172,7 +187,11 @@ def containment(d: int) -> list[MeshNode]:
     inner = [(r_out - wall, 0.0), *_arc(r_out - wall, h_cyl, 0.0, math.pi / 2.0, nd)]
     p = Parts()
     p.add(shell(outer, inner, seg), "concrete", "shell")
-    p.add(shell(outer, inner, seg, start_deg=90.0, sweep_deg=270.0), "concrete", "cutaway")
+    p.add(
+        shell(outer, inner, seg, start_deg=CUT_START_DEG, sweep_deg=CUT_SWEEP_DEG),
+        "concrete",
+        "cutaway",
+    )
     p.add(cylinder(r_out + 2.0, 1.5, seg).translated((0.0, 0.0, -1.5)), "concrete_dark")
     p.add(box((6.0, 3.0, 7.0), (0.0, -r_out - 1.0, 4.5)), "concrete_dark")  # equipment hatch
     p.add(box((4.5, 0.3, 5.0), (0.0, -r_out - 2.6, 4.5)), "paint_grey")
@@ -373,7 +392,10 @@ def reactor_vessel(d: int) -> list[MeshNode]:
     outer = [(0.0, 2.0 - ro * 0.9), *bottom_o[1:], (ro, VESSEL_H)]
     inner = [(0.0, 2.0 - ri * 0.9), *bottom_i[1:], (ri, VESSEL_H)]
     p = Parts()
-    for part, kw in (("shell", {}), ("cutaway", {"start_deg": 90.0, "sweep_deg": 270.0})):
+    for part, kw in (
+        ("shell", {}),
+        ("cutaway", {"start_deg": CUT_START_DEG, "sweep_deg": CUT_SWEEP_DEG}),
+    ):
         p.add(shell(outer, inner, seg, **kw), "carbon_steel", part)
         barrel_o = [(1.85, 1.5), (1.85, VESSEL_H - 0.3)]
         barrel_i = [(1.78, 1.5), (1.78, VESSEL_H - 0.3)]
@@ -390,12 +412,12 @@ def reactor_vessel(d: int) -> list[MeshNode]:
     head_i = _ellipse(ri, 1.4, VESSEL_H, nd)
     p.add(shell(head_o, head_i, seg), "carbon_steel", "head")
     nseg = _lv(d, 24, 12, 6)
-    for k in range(8):  # 4 inlet + 4 outlet nozzles
-        ang = 22.5 + 45.0 * k
-        a = math.radians(ang)
-        start = (0.92 * ro * math.cos(a), 0.92 * ro * math.sin(a), NOZZLE_Z)
-        noz = cylinder(0.55, 1.2, nseg).transformed(rotation("z", ang) @ rotation("y", 90.0))
-        p.add(noz.translated(start), "carbon_steel")
+    for k in range(4):  # hot-leg nozzle at the loop angle, cold-leg nozzle 22.5° before it
+        for ang in (45.0 + 90.0 * k, 22.5 + 90.0 * k):
+            a = math.radians(ang)
+            start = (0.92 * ro * math.cos(a), 0.92 * ro * math.sin(a), NOZZLE_Z)
+            noz = cylinder(0.55, 1.2, nseg).transformed(rotation("z", ang) @ rotation("y", 90.0))
+            p.add(noz.translated(start), "carbon_steel")
     return p.nodes()
 
 
@@ -491,7 +513,11 @@ def steam_generator(d: int) -> list[MeshNode]:
     inner = [*head_i, (r_low - wall, z_cone0), (r_up - wall, z_cone1), *dome_i]
     p = Parts()
     p.add(shell(outer, inner, seg), "paint_grey", "shell")
-    p.add(shell(outer, inner, seg, start_deg=90.0, sweep_deg=270.0), "paint_grey", "cutaway")
+    p.add(
+        shell(outer, inner, seg, start_deg=CUT_START_DEG, sweep_deg=CUT_SWEEP_DEG),
+        "paint_grey",
+        "cutaway",
+    )
     p.add(cylinder(r_low - wall, 0.5, seg).translated((0.0, 0.0, z_ts - 0.5)), "carbon_steel")
     # U-tube bundle in the cut quadrant's view plane: rows of nested U-bends
     rows = _lv(d, 14, 6, 2)
@@ -531,7 +557,10 @@ def steam_generator(d: int) -> list[MeshNode]:
             _horizontal_cylinder(0.5, 1.2, nseg, (side * (r_low + 0.3), 0.0, z_ts - 0.9)),
             "carbon_steel",
         )
-    p.add(cylinder(0.45, 1.0, nseg).translated((0.0, 0.0, z_top + 1.5)), "carbon_steel")
+    p.add(
+        cylinder(0.45, SG_STEAM_NOZZLE_Z - z_top - 1.5, nseg).translated((0.0, 0.0, z_top + 1.5)),
+        "carbon_steel",
+    )
     p.add(
         _horizontal_cylinder(0.25, 0.8, nseg, (0.0, r_up + 0.3, z_cone1 + 0.5), "y"), "carbon_steel"
     )  # feedwater nozzle
@@ -584,7 +613,11 @@ def pressurizer(d: int) -> list[MeshNode]:
     inner = bot_i + _ellipse(r - wall, 0.9 - wall, h, nd)
     p = Parts()
     p.add(shell(outer, inner, seg), "insulation", "shell")
-    p.add(shell(outer, inner, seg, start_deg=90.0, sweep_deg=270.0), "insulation", "cutaway")
+    p.add(
+        shell(outer, inner, seg, start_deg=CUT_START_DEG, sweep_deg=CUT_SWEEP_DEG),
+        "insulation",
+        "cutaway",
+    )
     heaters = _lv(d, 24, 8, 0)
     hseg = _lv(d, 6, 4)
     for x, y in _ring_positions(heaters, 0.55) if heaters else []:
@@ -601,55 +634,77 @@ def pressurizer(d: int) -> list[MeshNode]:
     return p.nodes()
 
 
-def piping(d: int) -> list[MeshNode]:
-    """One loop's piping in loop-local coordinates (vessel at the origin, loop along +x).
+LEGS = ("hot_leg", "crossover_leg", "cold_leg", "steam_line")
+"""Parts of the piping asset, one per leg (coloured from its own temperature at run time)."""
+LEG_RADIUS_M = {"hot_leg": 0.42, "crossover_leg": 0.39, "cold_leg": 0.39, "steam_line": 0.40}
+SG_STEAM_NOZZLE_Z = 21.5
+"""Top of the SG steam outlet nozzle (m, SG frame)."""
 
-    Hot leg (vessel → SG inlet plenum), crossover leg (SG outlet → down → up to the RCP
-    suction), cold leg (RCP → vessel), and the main steam line from the SG dome.
+
+def _bend(path: list[tuple[float, float, float]], steps: int) -> list[tuple[float, float, float]]:
+    """Round the corners of a polyline (bend radius up to 1.2 m) with quadratic arcs."""
+    if steps < 2:
+        return path
+    out = [path[0]]
+    for a, b, c in zip(path, path[1:], path[2:], strict=False):
+        av, bv, cv = (np.asarray(v, dtype=np.float64) for v in (a, b, c))
+        u = (av - bv) / np.linalg.norm(av - bv)
+        w = (cv - bv) / np.linalg.norm(cv - bv)
+        r = min(1.2, 0.45 * np.linalg.norm(av - bv), 0.45 * np.linalg.norm(cv - bv))
+        p0, p2 = bv + u * r, bv + w * r
+        for t in np.linspace(0.0, 1.0, steps):
+            q = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * bv + t**2 * p2
+            out.append((float(q[0]), float(q[1]), float(q[2])))
+    out.append(path[-1])
+    return out
+
+
+def loop_leg_paths(bend_steps: int = 8) -> dict[str, list[tuple[float, float, float]]]:
+    """Centre lines of one loop's legs in the flow direction (loop-local frame, m).
+
+    The flow particles of the 3D world move along these paths.
     """
-    seg = _lv(d, 32, 14, 6)
-    p = Parts()
     z_noz = NOZZLE_Z
     sg_x = LOOP_SG_XY[0]
     rcp_x, rcp_y = LOOP_RCP_XY
-    r_hot, r_cold = 0.42, 0.39
+    sg_noz_z = LOOP_SG_BASE_Z + 1.1
+    a_cold = math.radians(-22.5)
+    r_cold = VESSEL_R_IN + VESSEL_WALL + 0.25
+    raw = {
+        "hot_leg": [(2.5, 0.0, z_noz), (sg_x - 3.2, 0.0, z_noz), (sg_x - 2.0, 0.0, sg_noz_z)],
+        "crossover_leg": [
+            (sg_x + 2.0, 0.0, sg_noz_z),
+            (sg_x + 2.6, 0.0, z_noz - 4.0),
+            (sg_x + 2.6, rcp_y, z_noz - 4.0),
+            (rcp_x, rcp_y, z_noz - 4.0),
+            (rcp_x, rcp_y, LOOP_RCP_BASE_Z - 0.8),
+        ],
+        "cold_leg": [
+            (rcp_x - RCP_DISCHARGE_REACH, rcp_y, LOOP_RCP_BASE_Z + 0.9),
+            (4.0, -2.0, z_noz),
+            (r_cold * math.cos(a_cold), r_cold * math.sin(a_cold), z_noz),
+        ],
+        "steam_line": [
+            (sg_x, 0.0, LOOP_SG_BASE_Z + SG_STEAM_NOZZLE_Z),
+            (sg_x, 0.0, LOOP_SG_BASE_Z + SG_STEAM_NOZZLE_Z + 2.0),
+            (sg_x + 18.0, 0.0, LOOP_SG_BASE_Z + SG_STEAM_NOZZLE_Z + 2.0),
+        ],
+    }
+    return {k: _bend(v, bend_steps) for k, v in raw.items()}
 
-    def bend(path: list[tuple[float, float, float]]) -> list[tuple[float, float, float]]:
-        """Round the corners of a polyline (bend radius 1.2 m) for a smoother pipe."""
-        if d == 2:
-            return path
-        out = [path[0]]
-        steps = _lv(d, 8, 4)
-        for a, b, c in zip(path, path[1:], path[2:], strict=False):
-            av, bv, cv = (np.asarray(v, dtype=np.float64) for v in (a, b, c))
-            u = (av - bv) / np.linalg.norm(av - bv)
-            w = (cv - bv) / np.linalg.norm(cv - bv)
-            r = min(1.2, 0.45 * np.linalg.norm(av - bv), 0.45 * np.linalg.norm(cv - bv))
-            p0, p2 = bv + u * r, bv + w * r
-            for t in np.linspace(0.0, 1.0, steps):
-                q = (1 - t) ** 2 * p0 + 2 * (1 - t) * t * bv + t**2 * p2
-                out.append((float(q[0]), float(q[1]), float(q[2])))
-        out.append(path[-1])
-        return out
 
-    hot = [(2.5, 0.0, z_noz), (sg_x - 2.2, 0.0, z_noz), (sg_x - 0.8, 0.0, z_noz - 1.0)]
-    p.add(tube(bend(hot), r_hot, seg), "stainless")
-    cross = [
-        (sg_x + 0.8, 0.0, z_noz - 1.0),
-        (sg_x + 1.5, 0.0, z_noz - 4.0),
-        (sg_x + 1.5, rcp_y, z_noz - 4.0),
-        (rcp_x, rcp_y, z_noz - 4.0),
-        (rcp_x, rcp_y, z_noz - 0.8),
-    ]
-    p.add(tube(bend(cross), r_cold, seg), "stainless")
-    cold = [
-        (rcp_x - RCP_DISCHARGE_REACH, rcp_y, LOOP_RCP_BASE_Z + 0.9),
-        (3.5, rcp_y * 0.5, z_noz),
-        (2.5, -1.0, z_noz),
-    ]
-    p.add(tube(bend(cold), r_cold, seg), "stainless")
-    steam = [(sg_x, 0.0, z_noz + 12.0), (sg_x, 0.0, z_noz + 14.0), (sg_x + 18.0, 0.0, z_noz + 14.0)]
-    p.add(tube(bend(steam), 0.4, seg), "insulation")
+def piping(d: int) -> list[MeshNode]:
+    """One loop's piping in loop-local coordinates (vessel at the origin, loop along +x).
+
+    Parts (one node each): ``hot_leg`` (vessel → SG inlet), ``crossover_leg`` (SG outlet →
+    down → up to the pump suction), ``cold_leg`` (pump → vessel) and ``steam_line``.
+    """
+    seg = _lv(d, 32, 14, 6)
+    paths = loop_leg_paths(_lv(d, 8, 4, 0))
+    p = Parts()
+    for leg in LEGS:
+        mat = "insulation" if leg == "steam_line" else "stainless"
+        p.add(tube(paths[leg], LEG_RADIUS_M[leg], seg), mat, leg)
     return p.nodes()
 
 
@@ -811,6 +866,70 @@ def stairs(d: int) -> list[MeshNode]:
     return p.nodes()
 
 
+# --------------------------------------------------------------------------- runtime helpers
+def rcca(d: int) -> list[MeshNode]:
+    """Rod cluster control assembly: spider hub and 24 rodlets (one per guide tube), 3.9 m."""
+    p = Parts()
+    length = ACTIVE_H + 0.25
+    p.add(cylinder(0.03, 0.35, _lv(d, 12, 6, 4)).translated((0.0, 0.0, length)), "stainless")
+    if d == 2:
+        p.add(box((0.17, 0.17, length), (0.0, 0.0, length / 2.0)), "inconel")
+        return p.nodes()
+    seg = _lv(d, 6, 3)
+    rods = []
+    for i, j in sorted(GUIDE_POSITIONS):
+        if (i, j) == (8, 8):
+            continue  # instrument tube
+        x, y = (i - 8) * ROD_PITCH, (j - 8) * ROD_PITCH
+        rods.append(cylinder(ROD_R * 0.9, length, seg, capped=False).translated((x, y, 0.0)))
+        if d == 0:
+            rods.append(strut((0.0, 0.0, length + 0.05), (x, y, length + 0.05), 0.006))
+    p.add(merge(rods), "inconel")
+    return p.nodes()
+
+
+def particle(d: int) -> list[MeshNode]:
+    """Flow particle (a small sphere, coloured at run time)."""
+    seg = _lv(d, 12, 8, 4)
+    n = _lv(d, 7, 5, 3)
+    prof = [(0.12 * math.sin(a), -0.12 * math.cos(a)) for a in np.linspace(0, math.pi, n)]
+    p = Parts()
+    p.add(lathe(prof, seg), "panel")
+    return p.nodes()
+
+
+def plume(d: int) -> list[MeshNode]:
+    """Vapour plume over a cooling tower (scaled with the heat rejected at run time)."""
+    seg = _lv(d, 40, 20, 8)
+    n = _lv(d, 14, 7, 4)
+    prof = [(0.0, 0.0)]
+    for k in range(1, n):
+        t = k / (n - 1)
+        r = 33.0 + 25.0 * t + 6.0 * math.sin(7.0 * t)
+        prof.append((r, 60.0 * t))
+    prof.append((0.0, 62.0))
+    p = Parts()
+    p.add(lathe(prof, seg), "vapour")
+    return p.nodes()
+
+
+def beacon(d: int) -> list[MeshNode]:
+    """Alarm beacon (lit and flashing at run time)."""
+    seg = _lv(d, 16, 8, 4)
+    p = Parts()
+    p.add(cylinder(0.25, 0.15, seg), "paint_grey")
+    p.add(lathe([(0.2, 0.15), (0.2, 0.45), (0.12, 0.55), (0.0, 0.58)], seg), "beacon_red")
+    return p.nodes()
+
+
+def water_surface(d: int) -> list[MeshNode]:
+    """Unit water disc (radius 1 m), scaled into a vessel and moved with the level."""
+    seg = _lv(d, 48, 24, 8)
+    p = Parts()
+    p.add(cylinder(1.0, 0.02, seg), "water")
+    return p.nodes()
+
+
 GENERATORS: dict[str, Callable[[int], list[MeshNode]]] = {
     fn.__name__: fn
     for fn in (
@@ -837,6 +956,11 @@ GENERATORS: dict[str, Callable[[int], list[MeshNode]]] = {
         control_room,
         walkway,
         stairs,
+        rcca,
+        particle,
+        plume,
+        beacon,
+        water_surface,
     )
 }
 """Asset id → generator (the manifest refers to these ids)."""

@@ -1,0 +1,215 @@
+"""Where things are in the 3D plant: the core map, rod clusters, loops, buildings and zones.
+
+All pure Python (no Panda3D), so the layout is tested without a GPU. The core map is a generic
+193-assembly, 15 x 15 pattern; the rod-cluster pattern and the radial power shape are
+**illustrative** (a symmetric teaching layout and a J0 shape), not computed by the plant model,
+which is lumped. Coordinates: metres, Z up, containment centre at the origin.
+
+Owner: Siyam S. Buzuneh.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Literal
+
+from radtherm.plant3d.assetlib import (
+    ACTIVE_H,
+    ASSEMBLY_PITCH,
+    LOOP_RCP_BASE_Z,
+    LOOP_RCP_XY,
+    LOOP_SG_BASE_Z,
+    LOOP_SG_XY,
+)
+
+__all__ = [
+    "CORE_BOTTOM_Z",
+    "CORE_ROW_WIDTHS",
+    "ZONES",
+    "CameraPreset",
+    "Placement",
+    "Zone",
+    "assembly_positions",
+    "bank_of_cluster",
+    "cluster_positions",
+    "loop_angle_deg",
+    "loop_placements",
+    "radial_power_shape",
+    "site_placements",
+]
+
+CORE_ROW_WIDTHS = (7, 11, 13, 13, 15, 15, 15, 15, 15, 15, 15, 13, 13, 11, 7)
+"""Assemblies per row of the 15 x 15 core map (193 in all)."""
+CORE_BOTTOM_Z = 2.3
+"""Height of the assemblies' bottom nozzles inside the vessel (m, vessel frame)."""
+J0_FIRST_ZERO = 2.404825557695773
+EXTRAPOLATION = 1.5
+"""Extrapolated radius / core radius for the illustrative J0 shape."""
+LOOP_PHASE_DEG = 45.0
+
+Zone = Literal["site", "containment", "vessel", "assembly", "turbine_hall"]
+ZONES: tuple[Zone, ...] = ("site", "containment", "vessel", "assembly", "turbine_hall")
+
+
+@dataclass(frozen=True)
+class Placement:
+    """One asset instance: position (m), heading about Z (deg) and an optional name."""
+
+    asset: str
+    pos: tuple[float, float, float]
+    heading_deg: float = 0.0
+    name: str = ""
+
+
+@dataclass(frozen=True)
+class CameraPreset:
+    """Camera position and look-at target of a zone (m)."""
+
+    pos: tuple[float, float, float]
+    target: tuple[float, float, float]
+
+
+def assembly_positions() -> list[tuple[int, int]]:
+    """Core map as (di, dj) offsets from the centre assembly, row by row (193 entries)."""
+    out = []
+    n = len(CORE_ROW_WIDTHS)
+    half = n // 2
+    for j, w in enumerate(CORE_ROW_WIDTHS):
+        start = (n - w) // 2
+        out += [(i - half, j - half) for i in range(start, start + w)]
+    return out
+
+
+def assembly_xy(offset: tuple[int, int]) -> tuple[float, float]:
+    """Centre of an assembly (m, vessel frame)."""
+    return offset[0] * ASSEMBLY_PITCH, offset[1] * ASSEMBLY_PITCH
+
+
+def cluster_positions() -> list[tuple[int, int]]:
+    """Assemblies with a rod cluster: both offsets odd, plus the centre (53, 8-fold symmetric)."""
+    core = assembly_positions()
+    return [(0, 0)] + [p for p in core if p[0] % 2 and p[1] % 2]
+
+
+def _orbit_key(p: tuple[int, int]) -> tuple[int, int]:
+    a, b = sorted((abs(p[0]), abs(p[1])))
+    return (a, b)
+
+
+def bank_of_cluster(bank_names: tuple[str, ...]) -> dict[tuple[int, int], str]:
+    """Bank of each rod cluster: symmetric orbits, inner to outer, dealt to the banks in turn.
+
+    Control banks are dealt from the last (the lead bank) so that the centre cluster belongs to
+    the lead control bank, as is usual in teaching layouts.
+    """
+    orbits: dict[tuple[int, int], list[tuple[int, int]]] = {}
+    for p in cluster_positions():
+        orbits.setdefault(_orbit_key(p), []).append(p)
+    order = sorted(orbits, key=lambda k: (k[0] ** 2 + k[1] ** 2, k))
+    deal = list(reversed(bank_names))
+    out = {}
+    for k, key in enumerate(order):
+        for p in orbits[key]:
+            out[p] = deal[k % len(deal)]
+    return out
+
+
+def radial_power_shape() -> list[float]:
+    """Illustrative relative assembly power (mean 1), a J0 shape over :func:`assembly_positions`."""
+    core = assembly_positions()
+    radius = math.sqrt(len(core) / math.pi)  # equivalent radius in assembly pitches
+    r_ext = EXTRAPOLATION * radius
+
+    def j0(x: float) -> float:  # series is plenty for 0 ≤ x ≤ 2.4
+        term, total, k = 1.0, 1.0, 0
+        while abs(term) > 1e-15:
+            k += 1
+            term *= -((x / 2.0) ** 2) / (k * k)
+            total += term
+        return total
+
+    raw = [j0(J0_FIRST_ZERO * math.hypot(*p) / r_ext) for p in core]
+    mean = sum(raw) / len(raw)
+    return [v / mean for v in raw]
+
+
+def loop_angle_deg(loop: int) -> float:
+    """Heading of loop ``loop`` (0-based) about the vessel axis."""
+    return LOOP_PHASE_DEG + 90.0 * loop
+
+
+def _rotate(x: float, y: float, deg: float) -> tuple[float, float]:
+    c, s = math.cos(math.radians(deg)), math.sin(math.radians(deg))
+    return c * x - s * y, s * x + c * y
+
+
+def loop_placements(loops: int) -> list[Placement]:
+    """Piping, steam generator and pump of every loop (containment frame)."""
+    out = []
+    for k in range(loops):
+        h = loop_angle_deg(k)
+        out.append(Placement("piping", (0.0, 0.0, 0.0), h, f"loop{k + 1}_piping"))
+        sx, sy = _rotate(*LOOP_SG_XY, h)
+        out.append(Placement("steam_generator", (sx, sy, LOOP_SG_BASE_Z), h, f"sg{k + 1}"))
+        px, py = _rotate(*LOOP_RCP_XY, h)
+        out.append(Placement("rcp", (px, py, LOOP_RCP_BASE_Z), h + 180.0, f"rcp{k + 1}"))
+    return out
+
+
+TURBINE_HALL_XY = (95.0, 0.0)
+TURBINE_FLOOR_Z = 6.5
+"""Turbine pedestal height: on top of the condensers (m)."""
+
+
+def site_placements() -> list[Placement]:
+    """Buildings and yard equipment (generic layout)."""
+    hx, hy = TURBINE_HALL_XY
+    out = [
+        Placement("terrain", (0.0, 0.0, 0.0), name="terrain"),
+        Placement("containment", (0.0, 0.0, 0.0), name="containment"),
+        Placement("auxiliary_building", (0.0, 50.0, 0.0), name="auxiliary_building"),
+        Placement("fuel_building", (-45.0, 0.0, 0.0), 90.0, "fuel_building"),
+        Placement("turbine_hall", (hx, hy, 0.0), name="turbine_hall"),
+        Placement("cooling_tower", (-150.0, 170.0, 0.0), name="cooling_tower1"),
+        Placement("cooling_tower", (0.0, 210.0, 0.0), name="cooling_tower2"),
+        Placement("transformer", (hx + 60.0, 30.0, 0.0), name="transformer"),
+        Placement("turbine", (hx - 18.0, hy, TURBINE_FLOOR_Z), name="turbine"),
+        Placement("condenser", (hx - 6.5, hy, 0.5), name="condenser1"),
+        Placement("condenser", (hx + 2.5, hy, 0.5), name="condenser2"),
+        Placement("feedwater_pump", (hx - 25.0, hy - 12.0, 0.0), name="fw_pump1"),
+        Placement("feedwater_pump", (hx - 25.0, hy + 12.0, 0.0), name="fw_pump2"),
+        Placement("pressurizer", (_PZR_XY[0], _PZR_XY[1], 6.0), name="pressurizer"),
+    ]
+    for k in range(3):
+        x = hx + 90.0 + 120.0 * k
+        out.append(Placement("pylon", (x, 30.0, 0.0), 90.0, f"pylon{k + 1}"))
+        if k < 2:
+            out.append(Placement("line_span", (x, 30.0, 0.0), 0.0, f"span{k + 1}"))
+    return out
+
+
+_PZR_XY = _rotate(12.0, 0.0, 0.0)
+"""Pressurizer between loops 1 and 4 (containment frame)."""
+
+CAMERA_AZIMUTH_DEG = 250.0
+"""Inside zones are viewed from this azimuth, through the cutaways' open quadrant."""
+
+
+def _from_azimuth(r: float, z: float) -> tuple[float, float, float]:
+    a = math.radians(CAMERA_AZIMUTH_DEG)
+    return (r * math.cos(a), r * math.sin(a), z)
+
+
+CAMERAS: dict[Zone, CameraPreset] = {
+    "site": CameraPreset((-140.0, -230.0, 120.0), (20.0, 20.0, 15.0)),
+    "containment": CameraPreset(_from_azimuth(34.0, 40.0), (0.0, 0.0, 8.0)),
+    "vessel": CameraPreset(_from_azimuth(9.0, 16.0), (0.0, 0.0, 6.5)),
+    "assembly": CameraPreset(
+        _from_azimuth(2.9, CORE_BOTTOM_Z + ACTIVE_H + 1.4), (0.0, -0.4, CORE_BOTTOM_Z + 2.4)
+    ),
+    "turbine_hall": CameraPreset(
+        (TURBINE_HALL_XY[0] - 40.0, -35.0, 32.0), (TURBINE_HALL_XY[0] - 2.0, 0.0, TURBINE_FLOOR_Z)
+    ),
+}
+"""Default camera of each zone (navigation arrives in M7)."""
