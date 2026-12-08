@@ -88,3 +88,85 @@ def test_failed_start_is_shown_not_raised(
     assert tab.start("mirror") is False
     assert "driver said no" in tab.message.text()
     assert tab.mode is None
+
+
+# ------------------------------------------------------------------- navigation & hand-off (M7)
+def _open_plant(window: MainWindow, qtbot: QtBot) -> PlantTab:
+    tab = window.plant
+    window.results.setCurrentWidget(tab)
+    qtbot.waitUntil(lambda: tab.mode == "mirror", timeout=FRAME_TIMEOUT_MS)
+    assert tab.nav_bar.isEnabled()
+    return tab
+
+
+def test_navigation_bar_drives_the_view(window: MainWindow, qtbot: QtBot, _panda: None) -> None:
+    from PySide6.QtCore import QPoint, Qt
+
+    tab = _open_plant(window, qtbot)
+    assert [b.text() for b in tab.crumb_buttons] == ["Site"]
+    assert not tab.up_button.isEnabled() and not tab.rod_button.isEnabled()
+    tab.teleport_actions["Fuel assembly"].trigger()
+    assert tab.view3d.zone == "assembly" and tab.rod_button.isEnabled()
+    assert len(tab.crumb_buttons) == 4 and not tab.crumb_buttons[-1].isEnabled()
+    tab.crumb_buttons[1].click()  # → containment, animated
+    assert tab.view3d.zone == "containment" and not tab.rod_button.isEnabled()
+    tab.up_button.click()
+    assert tab.view3d.zone == "site"
+    tab.mode_box.setCurrentIndex(tab.mode_box.findData("fly"))
+    assert tab.view3d.nav_mode == "fly"
+    tab.teleport_actions["Turbine floor (walk)"].trigger()
+    qtbot.waitUntil(lambda: tab.mode_box.currentData() == "walk", timeout=FRAME_TIMEOUT_MS)
+    # keys on the mirror move the walker
+    start = tab.view3d.camera_pose()
+    tab.mirror.setFocus()
+    qtbot.keyPress(tab.mirror, Qt.Key.Key_W)
+    qtbot.waitUntil(lambda: tab.view3d.camera_pose() != start, timeout=FRAME_TIMEOUT_MS)
+    qtbot.keyRelease(tab.mirror, Qt.Key.Key_W)
+    assert "w" not in tab.nav_input.keys
+    # a minimap click moves there
+    tab.teleport_actions["Site overview"].trigger()
+    qtbot.mouseClick(tab.minimap, Qt.MouseButton.LeftButton, pos=QPoint(20, 20))
+    assert tab.view3d.nav is not None and tab.view3d.nav.moving
+
+
+def test_enter_fuel_rod_and_back(window: MainWindow, qtbot: QtBot, _panda: None) -> None:
+    import numpy as np
+
+    tab = _open_plant(window, qtbot)
+    handoff = window.rod_handoff
+    assert window.time_cursor.result is None and not window.handoff_banner.isVisible()
+    tab.teleport_actions["Fuel assembly"].trigger()
+    for _ in range(3):
+        tab._tick()
+    saved = tab.view3d.save_view()
+    tab.rod_button.click()
+    assert handoff.active and window.handoff_banner.isVisible()
+    assert window.results.currentWidget() is window.viewer
+    shown = window.time_cursor.result
+    assert shown is handoff.shown and shown is not None
+    # the rod scene shows exactly the hot channel the plant reports
+    status = handoff.status
+    field = shown.field if hasattr(shown, "field") else shown.state_at(shown.n_times - 1)
+    assert status.peak_fuel_K == float(np.max(field.T_fuel_K))
+    assert "peak fuel" in window.handoff_banner.label.text()
+    window.handoff_banner.ride_button.click()
+    assert window.results.currentWidget() is window.flow
+    assert window.flow.ride_button.isChecked() and window.flow.ride is not None
+    window.handoff_banner.back_button.click()
+    assert not handoff.active and not window.handoff_banner.isVisible()
+    assert window.time_cursor.result is None, "the previous (empty) result is back"
+    assert window.results.currentWidget() is tab
+    assert not window.flow.ride_button.isChecked()
+    assert saved is not None and tab.view3d.zone == saved.zone
+    pose = tab.view3d.camera_pose()
+    assert pose is not None and pose.pos == pytest.approx(saved.pose.pos)
+    assert pose.target == pytest.approx(saved.pose.target)
+
+
+def test_enter_fuel_rod_without_a_plant_explains(window: MainWindow, qtbot: QtBot) -> None:
+    window.plant.stop()
+    with qtbot.waitSignal(window.rod_handoff.failed) as blocker:
+        assert window.rod_handoff.enter() is False
+    assert "no hot rod" in blocker.args[0]
+    window.rod_handoff.back()  # no-op when not active
+    assert window.time_cursor.result is None

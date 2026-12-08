@@ -166,3 +166,24 @@ def test_model_error_stops_the_thread_and_is_published() -> None:
         rt.stop()
     assert "prompt critical" in rt.error
     assert rt.bus.events()[-1][1].startswith("PLANT MODEL STOPPED")
+
+
+def test_hot_rod_result_matches_its_status() -> None:
+    """The hand-off shows exactly the hot channel the plant reports (M7)."""
+    import numpy as np
+
+    from radtherm.domain.results import SteadyResult, TransientResult
+
+    rt = PlantRuntime(CFG, hot_rod=True)
+    result, status = rt.hot_rod_result()  # type: ignore[misc]
+    assert isinstance(result, SteadyResult) and status.time_s == 0.0
+    assert status.peak_fuel_K == float(np.max(result.field.T_fuel_K))
+    rt.run_for(2.0 * CFG.hot_channel.chunk_s)
+    result, status = rt.hot_rod_result()  # type: ignore[misc]
+    assert isinstance(result, TransientResult)
+    last = result.state_at(result.n_times - 1)
+    assert status.peak_fuel_K == float(np.max(last.T_fuel_K))
+    assert status.peak_clad_K == float(np.max(last.T_clad_K))
+    assert status.outlet_K == float(last.T_bulk_K[-1])
+    assert status.time_s == pytest.approx(2.0 * CFG.hot_channel.chunk_s)
+    assert PlantRuntime(CFG, hot_rod=False).hot_rod_result() is None

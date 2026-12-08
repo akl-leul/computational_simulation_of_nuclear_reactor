@@ -129,3 +129,81 @@ def test_missing_panda_is_reported(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(svc, "plant3d_availability", lambda: (False, "no panda here"))
     with pytest.raises(PlantRuntimeError, match="no panda here"):
         PlantView3D().open("offscreen", (64, 48))
+
+
+# --------------------------------------------------------------------------- navigation (M7)
+def _cam(view: PlantView3D) -> tuple[float, float, float]:
+    assert view._engine is not None
+    p = view._engine.base.cam.getPos()
+    return (p.x, p.y, p.z)
+
+
+def test_camera_follows_the_navigator(view: PlantView3D) -> None:
+    from radtherm.services.plant_service import NavInput
+
+    pose = view.camera_pose()
+    assert pose is not None and _cam(view) == pytest.approx(pose.pos, abs=1e-3)
+    moved = view.navigate(NavInput(wheel=3.0), 0.016)
+    assert moved is not None and moved.distance < pose.distance
+    assert _cam(view) == pytest.approx(moved.pos, abs=1e-3)
+    assert view.navigate(None, 0.016) is not None, "off-screen: no Panda window to poll"
+
+
+def test_zones_teleports_and_levels(view: PlantView3D) -> None:
+    from radtherm.services.plant_service import teleport_names
+
+    view.set_zone("assembly", animate=True)
+    assert view.zone == "assembly" and view.nav is not None and view.nav.moving
+    for _ in range(200):
+        view.navigate(None, 0.016)
+    assert not view.nav.moving
+    assert view.up_one_level() == "vessel" and view.zone == "vessel"
+    view.set_zone("site")
+    assert view.up_one_level() is None
+    for name in teleport_names():
+        view.teleport(name)
+        assert view.camera_pose() is not None
+    view.teleport("Containment floor (walk)")
+    assert view.zone == "containment" and view.nav_mode == "walk"
+    pose = view.camera_pose()
+    assert pose is not None and pose.pos[2] == pytest.approx(1.7)
+    view.set_nav_mode("fly")
+    assert view.nav_mode == "fly"
+
+
+def test_saved_view_is_restored_exactly(view: PlantView3D) -> None:
+    from radtherm.services.plant_service import NavInput
+
+    view.teleport("Turbine floor (walk)")
+    view.navigate(NavInput(keys=frozenset({"w"})), 0.05)
+    saved = view.save_view()
+    assert saved is not None
+    view.teleport("Reactor vessel")
+    view.restore_view(saved)
+    assert view.zone == saved.zone and view.nav_mode == saved.mode == "walk"
+    pose = view.camera_pose()
+    assert pose is not None
+    assert pose.pos == pytest.approx(saved.pose.pos) and _cam(view) == pytest.approx(
+        saved.pose.pos, abs=1e-3
+    )
+
+
+def test_minimap_click_moves_the_view(view: PlantView3D) -> None:
+    from radtherm.services.plant_service import minimap_shapes
+
+    extent, shapes = minimap_shapes("site")
+    assert extent[0] < extent[2] and any(s.name == "containment" for s in shapes)
+    view.set_zone("site")
+    view.go_to_xy(60.0, -40.0)
+    for _ in range(200):
+        view.navigate(None, 0.016)
+    pose = view.camera_pose()
+    assert pose is not None and pose.target[:2] == pytest.approx((60.0, -40.0))
+
+
+def test_navigation_needs_an_open_view() -> None:
+    v = PlantView3D()
+    assert v.navigate(None, 0.1) is None and v.camera_pose() is None and v.save_view() is None
+    assert v.nav_mode == "orbit"
+    with pytest.raises(PlantRuntimeError, match="not open"):
+        v.teleport("Site overview")
