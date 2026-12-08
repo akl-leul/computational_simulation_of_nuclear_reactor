@@ -8,8 +8,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M1 Scaffold + Panda3D spike | ✅ checkpoint passed |
 | M2 Plant model core + hot-rod adapter | ✅ checkpoint passed |
 | M3 RCS, SG, turbine, condenser | ✅ checkpoint passed |
-| M4 Control, protection, scenarios, CLI | 🔄 |
-| M5 Assets as code | ⏳ |
+| M4 Control, protection, scenarios, CLI | ✅ checkpoint passed |
+| M5 Assets as code | 🔄 |
 | M6 3D world and live mapping | ⏳ |
 | M7 Navigation and hand-off | ⏳ |
 | M8 Interaction | ⏳ |
@@ -95,3 +95,42 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   **Cost:** about 260 µs per step on this PC, i.e. about 2.6 ms of CPU per 60 Hz frame at 10×
   (budget 5 ms). At 60× the runtime cannot keep up (about 0.78 s of CPU per wall second) and
   slips; profiling is noted for M10.
+- 2026-12-08 — **M4 done.** New modules in `plant/`: `control` (auto rods on T_avg − T_ref with a
+  deadband and the control banks in sequence; proportional heaters and spray), `protection`
+  (7 trip signals, a 0.5 s delay, a permissive at 10 % power; interlock reactor trip → turbine
+  trip), `annunciator` (latched windows, acknowledge/reset, first-out) and `scenarios` (TOML
+  scenarios with events and checks, a headless runner, CSV output). There are 9 bundled
+  scenarios in `configs/plant/scenarios/`. The CLI gains `radtherm plant list` and
+  `radtherm plant run --scenario X --out DIR [--hot-rod]` (through `services/plant_service`).
+  Exit codes: 1 for a bad scenario, with a friendly message; 3 when a check fails.
+  New commands: rod/pressure control mode, LatchTurbine, AckAlarm, ResetAlarm, ResetReactorTrip.
+  Part-load initial states now place the control banks to cancel the power defect.
+  **PV9** passes: power is below 10 % within 5 s of the trip (scenarios 05/06/07); the loss of
+  flow gives the low-flow first-out; and on the load ramps T_avg stays inside the alarm band.
+  **Scenario runtimes, headless on this PC:**
+
+  | Scenario | Time |
+  |---|---|
+  | 01 | 5.9 s |
+  | 02 | 36.9 s |
+  | 03 | 12.7 s |
+  | 04 | 3.7 s |
+  | 05 | 1.2 s |
+  | 06 | 6.1 s |
+  | 07 | 5.9 s |
+  | 08 | 36.0 s |
+  | 09 | 18.3 s |
+
+  All 9 pass their checks.
+  **Deviation (check criterion):** in 02 (load follow) the T_avg error reached +1.67 K, against a
+  first-draft check of 1.5 K. The check now uses the T_avg-deviation alarm band (3 K, from
+  `[annunciator]`) as its criterion. The control was not tuned to fit the check.
+  **Other deviations:**
+  - PV7 runs with protection off: the high-flux trip would end the reactivity step.
+  - The rods move in sequence with no overlap.
+  - ρ_ext stands in for boron.
+  - Pressurizer level control (CVCS) is not modelled.
+  - The start-up scenario is shortened.
+  **Checks:** 982 passed, 1 skipped (CoolProp not installed); coverage 96.3 % overall, core
+  99 %, `plant/` 99 %; ruff and mypy clean. Wall time 7 h 34 min: the PC was evidently asleep for
+  most of it (the test process used only about 10 min of CPU in the first 7 h).

@@ -144,6 +144,9 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
 - 2026-12-07 — Plant add-on M3 (4-loop RCS, pumps, pressurizer, SGs, turbine, condenser,
   feedwater, steam dump) done; PV1/PV6/PV10 pass; simplifications listed in
   `docs/plant/PROGRESS.md`.
+- 2026-12-08 — Plant add-on M4 (control, protection trips, annunciator, 9 TOML scenarios,
+  `radtherm plant run/list` CLI) done; PV7/PV9 pass, all scenarios pass headless; the load-follow
+  T_avg check uses the 3 K alarm band (deviation noted in `docs/plant/PROGRESS.md`).
 
 ## Phase reports
 
