@@ -72,8 +72,8 @@ flowchart LR
 
 | Target | Used when |
 |---|---|
-| **embedded** | On a real desktop: a native child window of the Qt widget. |
-| **mirror** | Off-screen rendering copied into a `QLabel`. Used on Qt's offscreen platform (tests, CI) and when embedding fails. |
+| **mirror** | The default. Off-screen rendering; every frame is copied to RAM (`RTMCopyRam`) and shown in a `QLabel`. The buffer follows the label's size times the quality's render scale. Full screen shows the same frames in a second label in its own top-level window. |
+| **embedded** | Opt-in (`RADTHERM_PLANT_EMBED=1`): a native child window of the Qt widget. Some drivers show it black. |
 | **window** | Panda3D's own window: Plant → Open in separate window. |
 
 Each frame does four things:
@@ -85,6 +85,12 @@ Each frame does four things:
 4. `Interaction` handles picking, hover, x-ray, cutaways and callouts.
 
 A `QTimer` drives frames only while the tab is visible.
+
+**Draw thread.** Panda3D runs with `threading-model /Draw`, so its OpenGL context lives on its
+own draw thread. On the GUI thread, the VTK views of the v1 tabs and Qt also use OpenGL. Panda's
+per-frame window-message pump could run their paints inside Panda's frame and leave a foreign
+context current. That produced `GL error 0x502` until Panda deactivated its renderer, and the
+view froze. Tests run under the same model.
 
 **Quality.** `plant3d/quality.py` is pure and holds the Low, Medium and High presets: MSAA,
 shadows, LOD distance scale and frame interval. Its GPU probe maps the driver's renderer string to

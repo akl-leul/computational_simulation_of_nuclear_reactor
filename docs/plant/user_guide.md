@@ -20,8 +20,15 @@ and every v1 feature still works.
 Open the **Power Plant** tab. The 3D engine starts the first time you open it.
 
 - **Open in separate window** moves the 3D view into its own window.
-- If the 3D view cannot be embedded, it is shown as a copied image ("mirror" mode). This is
-  slower, but everything still works.
+- By default the 3D view is drawn off-screen and shown as an image in the tab ("mirror" mode),
+  which works on every graphics driver. Set `RADTHERM_PLANT_EMBED=1` to try drawing directly
+  into the tab instead.
+- **Full screen** shows the 3D view across the whole screen, with the disclaimer and an
+  **Exit full screen** button at the top. Mouse and keyboard navigation work as in the tab.
+  Leave with **Esc**, **F11**, the button, or by closing the window. Full screen is available
+  in mirror mode only.
+- The tab scrolls: the control-room pages (Console, Alarms, Scenarios, Trends) get a scroll bar
+  when the window is too small for them.
 - **Quality** sets the render quality: shadows, anti-aliasing, detail distance and frame rate.
 
   | Setting | Behaviour |

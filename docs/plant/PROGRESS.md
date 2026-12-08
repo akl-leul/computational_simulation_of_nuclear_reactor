@@ -286,3 +286,23 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   - The tour export shows one fixed snapshot (the live state when it starts), not a scenario replay.
 - **Observed in the renders:** stopping one RCP at full power trips the reactor on low RCS flow within about 2 s (shown in `trends_rcp_stop_then_trip.png`). This is the protection logic's expected response, not a fault.
 
+### M10 — Hardening, packaging, docs (2026-12-08)
+
+- **Delivered:**
+  - Docs: `docs/plant/plant_model.md`, `architecture.md` and `user_guide.md`, plus the generated `verification_report.md` (`scripts/generate_plant_verification_report.py`). README and CHANGELOG have 2.0.0 sections.
+  - Quality presets (Low / Medium / High / Auto) with a GPU probe (`plant3d/quality.py`). The choice is kept in the settings, and changing it reopens only the 3D view. If PBR cannot start, the view falls back to fixed-function shading.
+  - The disclaimer is drawn as a watermark on every 3D frame. There is a start-up splash, and the About dialog carries the plant disclaimer.
+  - Self-test steps for the plant: a headless trip scenario and the 3D view. Version 2.0.0. The PyInstaller spec bundles Panda3D, simplepbr, glTF and pyqtgraph.
+  - `scripts/plant_perf.py` measures the PLAN §7 budgets.
+- **User feedback (black 3D view, slow start, clipped panels):**
+  - On the user's Windows 11 / Qt 6.12 / Iris Xe desktop the embedded Panda3D child window showed black. Panda3D rendered and the native window was parented and sized correctly, so the cause is in presentation by Windows / Qt.
+    - The desktop default is now the mirror: off-screen rendering, frames copied to RAM by the driver (`RTMCopyRam`, BGRA straight into a `QImage`). The buffer is resized in place with the layout and rendered at the preset's render scale.
+    - Embedded is opt-in (`RADTHERM_PLANT_EMBED=1`).
+  - Converted models are cached as `.bam` files next to their `.glb` (the glTF loader computed tangents in Python). The plant tab now opens in 0.8 s instead of 2.9 s, with warm assets, off-screen.
+  - The console, alarms and scenario pages scroll, and the 3D view gets 62 % of the height when the control room opens.
+- **Known issues:**
+  - The concrete and paint "blotches" visual nit is not addressed.
+  - No text-to-speech.
+  - The perf script times the CPU side of each frame only.
+  - The installer is large (227 MB, 830 MB installed).
+
