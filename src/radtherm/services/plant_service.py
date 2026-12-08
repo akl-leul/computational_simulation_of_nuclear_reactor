@@ -30,6 +30,15 @@ from radtherm.plant3d.navigation import (
     breadcrumbs,
     parent_level,
 )
+from radtherm.plant3d.quality import (
+    DEFAULT_QUALITY,
+    QUALITY_NAMES,
+    QUALITY_PRESETS,
+    QualityName,
+    QualityPreset,
+    recommend_quality,
+    resolve_quality,
+)
 from radtherm.plant3d.tour import TourTimeline
 from radtherm.utils.exceptions import PlantRuntimeError
 
@@ -53,6 +62,7 @@ __all__ = [
     "LEVELS",
     "NAV_MODES",
     "PLANT_DISCLAIMER",
+    "QUALITY_NAMES",
     "SYSTEMS",
     "ZONES",
     "Callout",
@@ -64,6 +74,8 @@ __all__ = [
     "PlantSession",
     "PlantView3D",
     "Pose",
+    "QualityName",
+    "QualityPreset",
     "SavedView",
     "TourTimeline",
     "ViewMode",
@@ -72,6 +84,7 @@ __all__ = [
     "minimap_shapes",
     "parent_level",
     "plant3d_availability",
+    "resolve_quality",
     "run_plant_scenario",
     "teleport_names",
 ]
@@ -291,6 +304,7 @@ class PlantView3D:
         self.interaction: Interaction | None = None
         self.state: PlantState | None = None
         self.history: ValueHistory | None = None
+        self.quality: QualityPreset = QUALITY_PRESETS[DEFAULT_QUALITY]
 
     @property
     def is_open(self) -> bool:
@@ -308,10 +322,11 @@ class PlantView3D:
         size: tuple[int, int],
         *,
         parent_handle: int | None = None,
-        pbr: bool = True,
-        shadows: bool = True,
+        pbr: bool | None = None,
+        shadows: bool | None = None,
         work_dir: Path | None = None,
         cfg: PlantConfig | None = None,
+        quality: QualityName = DEFAULT_QUALITY,
     ) -> EngineInfo:
         """Open the engine's render target and build the plant world.
 
@@ -319,11 +334,14 @@ class PlantView3D:
             mode: Embedded in ``parent_handle``, off-screen buffer, or own window.
             size: Width, height (px).
             parent_handle: Native window handle for ``"embedded"``.
-            pbr: simplepbr shading (False: fixed function, very old GPUs).
-            shadows: Sun shadows (needs ``pbr``).
+            pbr: simplepbr shading (None: from the quality preset; False: fixed function). If
+                the PBR pipeline cannot start, the view falls back to fixed-function shading.
+            shadows: Sun shadows (None: from the quality preset; needs ``pbr``).
             work_dir: Folder for the generated assets (``<work_dir>/assets``); default: the
                 per-user asset cache.
             cfg: Plant configuration (default: the bundled generic 4-loop PWR).
+            quality: Render quality preset (MSAA, LOD distances, frame interval; see
+                :mod:`radtherm.plant3d.quality`).
 
         Raises:
             PlantRuntimeError: If Panda3D is missing or the driver refuses the window.
@@ -344,7 +362,27 @@ class PlantView3D:
         engine = get_engine()
         if engine.is_open:
             engine.close()
-        info = engine.open(mode, size, parent_handle=parent_handle, pbr=pbr, shadows=shadows)
+        preset = QUALITY_PRESETS[quality]
+        use_pbr = preset.pbr if pbr is None else pbr
+        use_shadows = preset.shadows if shadows is None else shadows
+        try:
+            info = engine.open(
+                mode,
+                size,
+                parent_handle=parent_handle,
+                pbr=use_pbr,
+                shadows=use_shadows,
+                msaa=preset.msaa,
+            )
+        except PlantRuntimeError as exc:
+            if not use_pbr or "PBR" not in str(exc):
+                raise
+            _log.warning("3D view: %s; falling back to fixed-function shading", exc)
+            use_pbr = False
+            info = engine.open(
+                mode, size, parent_handle=parent_handle, pbr=False, shadows=False, msaa=preset.msaa
+            )
+        self.quality = preset
         self._engine = engine
         if self.world is not None:
             self.world.destroy()
@@ -357,7 +395,7 @@ class PlantView3D:
         )
         self.world.add_lights()
         engine.base.setBackgroundColor(*SKY)
-        if pbr:
+        if info.pbr:
             env = make_environment(SUN_HPR)
             engine.set_environment(env.env_map)
             self.world.add_sky(env)
@@ -377,8 +415,16 @@ class PlantView3D:
 
             self._panda_input = PandaInput(engine.base)
         engine.base.camLens.setNearFar(CAMERA_NEAR_M, CAMERA_FAR_M)
+        self.world.set_lod_scale(preset.lod_scale)
+        engine.set_watermark(PLANT_DISCLAIMER)
         self.set_zone("site")
         return info
+
+    @property
+    def recommended_quality(self) -> QualityName | None:
+        """The quality the GPU probe suggests for the open view (None if closed)."""
+        info = self.info
+        return recommend_quality(info.renderer, info.gl_version) if info is not None else None
 
     def _need_open(self) -> tuple[PlantWorld, Navigator]:
         if self.world is None or self._engine is None or self.nav is None:

@@ -207,3 +207,74 @@ def test_navigation_needs_an_open_view() -> None:
     assert v.nav_mode == "orbit"
     with pytest.raises(PlantRuntimeError, match="not open"):
         v.teleport("Site overview")
+
+
+# ------------------------------------------------------------------------- quality (M10)
+def test_low_quality_preset_watermark_and_lod_scale(
+    require_panda: None, plant_work_dir: Path
+) -> None:
+    from radtherm.services.plant_service import PLANT_DISCLAIMER
+
+    v = PlantView3D()
+    v.open("offscreen", SIZE, work_dir=plant_work_dir, quality="low")
+    try:
+        info = v.info
+        assert info is not None and info.pbr and not info.shadows
+        assert v.quality.name == "low" and v.quality.msaa == 0
+        assert v.recommended_quality in ("low", "medium", "high")
+        engine = v._engine
+        assert engine is not None and engine.watermark_text == PLANT_DISCLAIMER
+        assert engine._watermark is not None and not engine._watermark.isEmpty()
+        assert v.world is not None
+        lods = v.world.root.findAllMatches("**/+LODNode")
+        assert lods.getNumPaths() > 0
+        assert all(lods[i].node().getLodScale() == 0.5 for i in range(lods.getNumPaths()))
+        before = _frame(v)
+        engine.set_watermark("")
+        assert engine._watermark is None
+        after = _frame(v)
+        assert not np.array_equal(before[:12, :120], after[:12, :120]), "watermark not drawn"
+    finally:
+        v.close()
+    assert engine._watermark is None
+
+
+def test_pbr_failure_falls_back_to_fixed_function(
+    require_panda: None, plant_work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from radtherm.plant3d.engine import get_engine
+
+    engine = get_engine()
+    real_open = engine.open
+    calls: list[bool] = []
+
+    def flaky(*args: object, **kwargs: object) -> object:
+        calls.append(bool(kwargs.get("pbr")))
+        if kwargs.get("pbr"):
+            raise PlantRuntimeError("the PBR pipeline could not start on the offscreen window")
+        return real_open(*args, **kwargs)  # type: ignore[arg-type]
+
+    monkeypatch.setattr(engine, "open", flaky)
+    v = PlantView3D()
+    v.open("offscreen", SIZE, work_dir=plant_work_dir)
+    try:
+        assert calls == [True, False]
+        assert v.info is not None and not v.info.pbr and not v.info.shadows
+        assert _frame(v).std() > MIN_FRAME_STD
+    finally:
+        v.close()
+
+
+def test_other_open_failures_are_not_retried(
+    require_panda: None, plant_work_dir: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from radtherm.plant3d.engine import get_engine
+
+    engine = get_engine()
+
+    def refuse(*_a: object, **_k: object) -> object:
+        raise PlantRuntimeError("the graphics driver refused a offscreen 3D window")
+
+    monkeypatch.setattr(engine, "open", refuse)
+    with pytest.raises(PlantRuntimeError, match="refused"):
+        PlantView3D().open("offscreen", SIZE, work_dir=plant_work_dir)

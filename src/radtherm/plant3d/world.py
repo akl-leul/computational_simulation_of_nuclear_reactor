@@ -434,6 +434,17 @@ class PlantWorld:
         a.wall_text = wall_display_text(vis)
         self.wall_text.setText(a.wall_text)
 
+    def set_lod_scale(self, scale: float) -> int:
+        """Multiply every LOD switch distance by ``scale`` (render quality).
+
+        Returns:
+            The number of LOD nodes changed.
+        """
+        nodes = self.root.findAllMatches("**/+LODNode")
+        for np_ in nodes:
+            np_.node().setLodScale(scale)
+        return int(nodes.getNumPaths())
+
     def destroy(self) -> None:
         """Remove the world from the scene graph."""
         self.root.removeNode()

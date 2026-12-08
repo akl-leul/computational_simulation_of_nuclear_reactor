@@ -51,6 +51,14 @@ _PERCENTILE_P95 = 95.0
 _MS_PER_S = 1000.0
 EXPOSURE_EV = -0.8
 """Tone-mapping exposure (EV stops) of the PBR pipeline."""
+WATERMARK_FRACTION = 0.022
+"""Watermark text height as a fraction of the frame height."""
+WATERMARK_MIN_PX = 11.0
+WATERMARK_MARGIN_PX = 8.0
+WATERMARK_RGBA = (1.0, 1.0, 1.0, 0.75)
+WATERMARK_SHADOW_RGBA = (0.0, 0.0, 0.0, 0.6)
+WATERMARK_BIN = 10
+"""Fixed-bin draw order: above the callouts and caption (bins 0–2)."""
 
 
 @dataclass(frozen=True)
@@ -94,6 +102,8 @@ class Engine:
         self._frame_times: deque[float] = deque(maxlen=_FRAME_HISTORY)
         self._last: float | None = None
         self._busy = False
+        self.watermark_text = ""
+        self._watermark: Any = None
 
     # -- window ---------------------------------------------------------------------------
     @property
@@ -192,15 +202,50 @@ class Engine:
         self.pipeline.env_map = env_map
         return True
 
+    def set_watermark(self, text: str) -> None:
+        """Show ``text`` in the top-left corner of every frame ("" removes it).
+
+        It is part of the rendered image, so screenshots and exported videos carry it too.
+        """
+        self.watermark_text = text
+        self._draw_watermark(self.info.size if self.info is not None else None)
+
+    def _draw_watermark(self, size: tuple[int, int] | None) -> None:
+        from panda3d.core import TextNode, TransparencyAttrib
+
+        if self._watermark is not None:
+            self._watermark.removeNode()
+            self._watermark = None
+        if not self.watermark_text or not self.is_open or size is None:
+            return
+        w, h = max(1, size[0]), max(1, size[1])
+        node = self.base.render2d.attachNewNode("plant_watermark")
+        node.setPos(-1.0, 0.0, 1.0)  # pixel coordinates: origin top-left, z up
+        node.setScale(2.0 / w, 1.0, 2.0 / h)
+        node.setTransparency(TransparencyAttrib.MAlpha)
+        node.setBin("fixed", WATERMARK_BIN)
+        px = max(WATERMARK_MIN_PX, WATERMARK_FRACTION * h)
+        tn = TextNode("plant_watermark_text")
+        tn.setText(self.watermark_text)
+        tn.setTextColor(*WATERMARK_RGBA)
+        tn.setShadow(0.06, 0.06)
+        tn.setShadowColor(*WATERMARK_SHADOW_RGBA)
+        text = node.attachNewNode(tn)
+        text.setScale(px)
+        text.setPos(WATERMARK_MARGIN_PX, 0.0, -WATERMARK_MARGIN_PX - px)
+        self._watermark = node
+
     def resize(self, size: tuple[int, int]) -> None:
         """Follow the host widget's size (embedded / own window)."""
         from panda3d.core import WindowProperties
 
         if not self.is_open or self.info is None or self.info.mode == "offscreen":
             return
+        width, height = max(1, int(size[0])), max(1, int(size[1]))
         props = WindowProperties()
-        props.setSize(max(1, int(size[0])), max(1, int(size[1])))
+        props.setSize(width, height)
         self.base.win.requestProperties(props)
+        self._draw_watermark((width, height))
 
     def close(self) -> None:
         """Close the render target (the ShowBase itself lives on for the process)."""
@@ -211,6 +256,9 @@ class Engine:
             self._busy = False
 
     def _close(self) -> None:
+        if self._watermark is not None:
+            self._watermark.removeNode()
+            self._watermark = None
         if self.pipeline is not None:
             # simplepbr keeps a filter manager (off-screen buffers bound to the camera) and an
             # update task; both must go before the window, or a reopened window cannot use PBR
