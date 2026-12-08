@@ -22,6 +22,17 @@ Open the **Power Plant** tab. The 3D engine starts the first time you open it.
 - **Open in separate window** moves the 3D view into its own window.
 - If the 3D view cannot be embedded, it is shown as a copied image ("mirror" mode). This is
   slower, but everything still works.
+- **Quality** sets the render quality: shadows, anti-aliasing, detail distance and frame rate.
+
+  | Setting | Behaviour |
+  |---|---|
+  | **Auto** (default) | Picks Low, Medium or High from the graphics card the first time the view opens. |
+  | Low, Medium, High | Fixed. Low is for slow integrated graphics. |
+
+  Your choice is remembered. Changing it restarts only the 3D view; the plant keeps running. If
+  the card cannot run the PBR shaders, the view falls back to simple shading by itself.
+- Every 3D frame carries the disclaimer in its top-left corner, and so do screenshots and tour
+  videos.
 
 ## 3. Moving around
 

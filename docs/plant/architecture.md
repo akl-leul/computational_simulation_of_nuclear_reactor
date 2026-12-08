@@ -86,6 +86,12 @@ Each frame does four things:
 
 A `QTimer` drives frames only while the tab is visible.
 
+**Quality.** `plant3d/quality.py` is pure and holds the Low, Medium and High presets: MSAA,
+shadows, LOD distance scale and frame interval. Its GPU probe maps the driver's renderer string to
+a preset. `PlantView3D.open` falls back to fixed-function shading if simplepbr cannot start. The
+tab keeps the choice and the probe result in the settings, and a quality change reopens only the
+view, never the plant session.
+
 **Assets as code.** `assetlib` generators write `.glb` files with three LODs into a cache. The
 manifest is `configs/plant/assets/manifest.toml`. Generated files are never committed;
 `ensure_assets` rebuilds them when their stamp is stale.
