@@ -12,7 +12,14 @@ from dataclasses import dataclass, field
 
 from radtherm.plant.config import PCM
 
-__all__ = ["HotRodStatus", "PlantState", "PressurizerState", "RcsState", "SecondaryState"]
+__all__ = [
+    "AlarmWindow",
+    "HotRodStatus",
+    "PlantState",
+    "PressurizerState",
+    "RcsState",
+    "SecondaryState",
+]
 
 
 @dataclass(frozen=True)
@@ -33,6 +40,22 @@ class HotRodStatus:
     outlet_K: float
     frozen: bool = False
     message: str = ""
+
+
+@dataclass(frozen=True)
+class AlarmWindow:
+    """One annunciator window: condition now, latched (lit), acknowledged, first-out."""
+
+    id: str
+    active: bool = False
+    latched: bool = False
+    acked: bool = True
+    first_out: bool = False
+
+    @property
+    def flashing(self) -> bool:
+        """Lit and not acknowledged."""
+        return self.latched and not self.acked
 
 
 @dataclass(frozen=True)
@@ -144,6 +167,10 @@ class PlantState:
     tripped: bool = False
     trip_cause: str = ""
     trip_time_s: float | None = None
+    rod_auto: bool = False
+    pressure_auto: bool = True
+    trip_timers: tuple[float, ...] = ()
+    alarms: tuple[AlarmWindow, ...] = ()
     hot_rod: HotRodStatus | None = None
     events: tuple[str, ...] = field(default=())
 

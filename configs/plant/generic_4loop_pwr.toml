@@ -111,8 +111,20 @@ chunk_s = 1.0                      # hot rod advanced in 1 s chunks of plant tim
 time_step_s = 0.1                  # v1 transient step inside a chunk
 base_preset = "pwr_reference"
 
+# Simplified protection: teaching setpoints of the kind found in textbooks, not any plant's
+# technical specifications.
 [protection]
 rod_drop_time_s = 2.0              # all banks fully inserted 2 s after a trip (simplified: linear)
+high_flux_fraction = 1.09          # 109 % (plan §4.5)
+high_pressure_Pa = 16.55e6         # illustrative
+low_pressure_Pa = 13.1e6           # illustrative
+low_flow_fraction = 0.90           # 90 % of loop flow (plan §4.5)
+high_average_temperature_K = 591.15  # T_avg,100 + 8 K — illustrative
+otdt_k1 = 1.15                     # overtemperature ΔT gains — illustrative
+otdt_k2_per_K = 0.024
+otdt_k3_per_Pa = 1.2e-7
+permissive_power_fraction = 0.10   # "at power" permissive for low p / low flow / turbine trip
+signal_delay_s = 0.5               # signal must persist this long — illustrative
 
 # ---- M3: reactor coolant system and secondary side -------------------------------------------
 # Masses of the lumped nodes are illustrative splits of a ~300 m³ RCS water inventory.
@@ -169,6 +181,21 @@ max_flow_fraction = 1.5            # of the full-power flow per SG
 opening_pressure_Pa = 7.6e6        # illustrative
 proportional_band_Pa = 0.3e6       # fully open 0.3 MPa above opening — illustrative
 capacity_fraction = 0.40           # of full-power steam flow — illustrative
+
+# ---- M4: automatic control and the annunciator ----------------------------------------------
+[control]
+rod_deadband_K = 0.8               # T_avg − T_ref deadband — illustrative
+rod_full_speed_error_K = 3.0       # rods at full speed beyond this error — illustrative
+heater_band_Pa = 0.15e6            # heaters full this far below the setpoint — illustrative
+spray_start_Pa = 0.10e6            # spray starts this far above the setpoint — illustrative
+spray_full_Pa = 0.35e6             # spray full this far above the setpoint — illustrative
+
+[annunciator]
+pressure_deviation_Pa = 0.25e6     # illustrative
+pressurizer_level_high = 0.80      # illustrative
+pressurizer_level_low = 0.20       # illustrative
+sg_level_deviation = 0.10          # illustrative
+average_temperature_deviation_K = 3.0  # illustrative
 
 [runtime]
 time_step_s = 0.02                 # fixed plant physics step (20 ms of plant time)

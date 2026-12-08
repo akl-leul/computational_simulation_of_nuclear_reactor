@@ -130,14 +130,26 @@ class PlantRuntime:
         *,
         hot_rod: bool = True,
         clock: Callable[[], float] = time.monotonic,
+        power_fraction: float = 1.0,
+        turbine_online: bool = True,
+        rod_auto: bool = False,
     ) -> None:
+        """Start from the steady state ``model.initial_state(power_fraction, …)``.
+
+        Raises:
+            PlantError: If that steady state is outside the model.
+        """
         self.cfg = cfg
         self.model = PlantModel(cfg)
         self.dt_s = cfg.runtime.time_step_s
-        state = self.model.initial_state()
+        state = self.model.initial_state(
+            power_fraction, turbine_online=turbine_online, rod_auto=rod_auto
+        )
         self.adapter: HotChannelAdapter | None = None
         if hot_rod:
-            self.adapter = HotChannelAdapter(cfg)
+            self.adapter = HotChannelAdapter(
+                cfg, BoundarySample.from_state(state, cfg.core_flow_kg_s)
+            )
             state = dataclasses.replace(state, hot_rod=self.adapter.status)
         points = round(cfg.runtime.trend_buffer_s / cfg.runtime.trend_interval_s) + 1
         self.bus = StateBus(state, cfg.runtime.trend_interval_s, points)

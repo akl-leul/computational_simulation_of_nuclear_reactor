@@ -101,18 +101,21 @@ class BoundarySample:
         )
 
 
-def hot_rod_case(cfg: PlantConfig) -> RadthermCase:
-    """The hot rod at full power, steady (scenario ``none``)."""
-    base = load_preset(cfg.hot_channel.base_preset)
-    op = base.operating.model_dump(round_trip=True)
+def hot_rod_case(cfg: PlantConfig, base: BoundarySample | None = None) -> RadthermCase:
+    """The hot rod at the plant conditions ``base`` (default: full power), steady (``none``)."""
+    if base is None:
+        base = BoundarySample(0.0, 1.0, 1.0, cfg.cold_leg_temperature_K)
+    preset = load_preset(cfg.hot_channel.base_preset)
+    op = preset.operating.model_dump(round_trip=True)
     op.update(
         pressure_Pa=cfg.pressure_Pa,
-        inlet_temperature_K=cfg.cold_leg_temperature_K,
-        mass_flow_kg_s=cfg.flow_per_rod_kg_s,
+        inlet_temperature_K=base.inlet_K,
+        mass_flow_kg_s=cfg.flow_per_rod_kg_s * base.flow_fraction,
         linear_heat_rate_avg_W_m=cfg.core.average_linear_heat_rate_W_m
-        * cfg.hot_channel.enthalpy_rise_factor,
+        * cfg.hot_channel.enthalpy_rise_factor
+        * base.power_fraction,
     )
-    geo = base.geometry.model_dump(round_trip=True)
+    geo = preset.geometry.model_dump(round_trip=True)
     geo.update(
         fuel_radius_m=cfg.core.fuel_radius_m,
         clad_inner_radius_m=cfg.core.clad_inner_radius_m,
@@ -120,9 +123,9 @@ def hot_rod_case(cfg: PlantConfig) -> RadthermCase:
         rod_pitch_m=cfg.core.rod_pitch_m,
         heated_length_m=cfg.core.heated_length_m,
     )
-    numerics = base.numerics.model_dump(round_trip=True)
+    numerics = preset.numerics.model_dump(round_trip=True)
     numerics.update(time_step_s=cfg.hot_channel.time_step_s, end_time_s=cfg.hot_channel.chunk_s)
-    return base.replace(operating=op, geometry=geo, numerics=numerics, scenario={"kind": "none"})
+    return preset.replace(operating=op, geometry=geo, numerics=numerics, scenario={"kind": "none"})
 
 
 class HotChannelAdapter:
@@ -131,9 +134,15 @@ class HotChannelAdapter:
     Not thread-safe by itself: the runtime calls it from one worker thread.
     """
 
-    def __init__(self, cfg: PlantConfig) -> None:
+    def __init__(self, cfg: PlantConfig, base: BoundarySample | None = None) -> None:
+        """Steady hot rod at ``base`` (default: full power); chunks scale relative to it.
+
+        Raises:
+            PhysicsRangeError: If the starting rod is outside the v1 model.
+        """
         self.cfg = cfg
-        self.case = hot_rod_case(cfg)
+        self.base = base or BoundarySample(0.0, 1.0, 1.0, cfg.cold_leg_temperature_K)
+        self.case = hot_rod_case(cfg, self.base)
         self.nominal_flow_kg_s = cfg.core_flow_kg_s
         self.steady: SteadyResult = SteadySolver().solve(self.case)
         self.field: FieldState = self.steady.field
@@ -164,8 +173,8 @@ class HotChannelAdapter:
         dt = self.cfg.hot_channel.time_step_s
         t = np.asarray([s.time_s for s in samples]) - self.time_s
         grid = np.linspace(0.0, chunk, round(chunk / dt) + 1)
-        power = np.interp(grid, t, [s.power_fraction for s in samples])
-        flow = np.interp(grid, t, [s.flow_fraction for s in samples])
+        power = np.interp(grid, t, [s.power_fraction for s in samples]) / self.base.power_fraction
+        flow = np.interp(grid, t, [s.flow_fraction for s in samples]) / self.base.flow_fraction
         t_in = np.interp(grid, t, [s.inlet_K for s in samples])
         return self.case.replace(
             scenario={

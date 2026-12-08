@@ -24,24 +24,52 @@ from __future__ import annotations
 import dataclasses
 
 import numpy as np
+from scipy.optimize import brentq
 
+from radtherm.plant.annunciator import (
+    ALARM_TEXT,
+    acknowledge,
+    alarm_conditions,
+    initial_alarms,
+    reset,
+    update_alarms,
+)
 from radtherm.plant.commands import (
+    AckAlarm,
     Command,
+    LatchTurbine,
     MoveRodBank,
     ReactorTrip,
+    ResetAlarm,
+    ResetReactorTrip,
     SetExternalReactivity,
     SetFeedwater,
     SetLoadSetpoint,
+    SetPressureControl,
     SetPressurizerHeaters,
+    SetRodControl,
     SetSpray,
     StartRCP,
     StopRCP,
     TurbineTrip,
 )
 from radtherm.plant.config import PCM, PlantConfig
+from radtherm.plant.control import (
+    distribute_control_insertion,
+    heater_power_W,
+    rod_speed_per_s,
+    spray_flow_kg_s,
+    total_control_insertion,
+)
 from radtherm.plant.decay_heat import DecayGroups, decay_heat_step, fit_decay_groups
 from radtherm.plant.kinetics import equilibrium_precursors, kinetics_step
 from radtherm.plant.pressurizer import pressurizer_step
+from radtherm.plant.protection import (
+    TRIP_SIGNALS,
+    trip_conditions,
+    tripped_signal,
+    update_timers,
+)
 from radtherm.plant.rcs import (
     PrimaryParameters,
     PrimaryTemperatures,
@@ -49,7 +77,7 @@ from radtherm.plant.rcs import (
     sg_node_coupling,
     solve_primary,
 )
-from radtherm.plant.reactivity import reactivity
+from radtherm.plant.reactivity import reactivity, rod_reactivity
 from radtherm.plant.secondary import SecondaryParameters, sg_step, turbine_step
 from radtherm.plant.state import PlantState, PressurizerState, RcsState, SecondaryState
 from radtherm.plant.water import saturation_pressure_Pa, t_sat_K
@@ -58,13 +86,20 @@ from radtherm.utils.exceptions import PlantConfigError, PlantRangeError
 __all__ = ["PlantModel"]
 
 _FULL_INSERTION = 1.0
+_FIXED_POINT_ITERATIONS = 50
+_FIXED_POINT_TOL_K = 1e-11
 
 
 class PlantModel:
     """Stateless stepping of :class:`PlantState` for one plant configuration."""
 
-    def __init__(self, cfg: PlantConfig) -> None:
+    def __init__(self, cfg: PlantConfig, *, protection: bool = True) -> None:
+        """Model of ``cfg``.
+
+        ``protection=False`` disables the automatic trips (verification of the numerics only).
+        """
         self.cfg = cfg
+        self.protection = protection
         self.beta_i, self.lambda_i = cfg.kinetics.active()
         self.generation_time_s = cfg.kinetics.generation_time_s
         self.decay: DecayGroups = fit_decay_groups(cfg.decay_heat)
@@ -74,6 +109,8 @@ class PlantModel:
         self.bank_names = tuple(b.name for b in cfg.rod_banks)
         self.normal_speed = tuple(b.speed_fraction_per_s for b in cfg.rod_banks)
         self.trip_speed = _FULL_INSERTION / cfg.protection.rod_drop_time_s
+        self.control_banks = tuple(i for i, b in enumerate(cfg.rod_banks) if b.role == "control")
+        self.control_speed = min(cfg.rod_banks[i].speed_fraction_per_s for i in self.control_banks)
         self.loops = cfg.loops
         cp = cfg.coolant.specific_heat_J_kgK
         # calibrate the SG conductance on the full-power steady state
@@ -91,20 +128,41 @@ class PlantModel:
         self.secondary = SecondaryParameters.from_config(
             cfg, self.nominal_power_W / self.loops / h_100, p_s100
         )
-        self._reference_temps = self._steady_temperatures(1.0).vector()
+        self._reference_temps = self._steady_temperatures(1.0, 1.0).vector()
 
     # -- steady states ------------------------------------------------------------------------
-    def _steady_temperatures(self, f: float) -> PrimaryTemperatures:
+    def _steady_temperatures(self, f: float, load: float | None) -> PrimaryTemperatures:
+        """Steady node temperatures at power ``f``.
+
+        On the T_avg program at ``load``; or, with ``load`` None (turbine off line), set by the
+        steam dump pressure.
+        """
         cfg = self.cfg
         cp = cfg.coolant.specific_heat_J_kgK
         q = f * self.nominal_power_W
-        t_avg = cfg.average_temperature_program_K(f)
         d_loop = q / (cfg.total_rcs_flow_kg_s * cp)
+        x = self.sg_x
+        if load is not None:
+            t_avg = cfg.average_temperature_program_K(load)
+        else:
+            sp = self.secondary
+            t_s = self.steam_100_K
+            for _ in range(_FIXED_POINT_ITERATIONS):  # dump pressure ↔ steam enthalpy
+                m_out = q / self.loops / sp.steam_enthalpy_above_feed_J_kg(t_s)
+                if m_out > sp.dump_capacity_kg_s:
+                    raise PlantRangeError(f"the steam dump cannot take {100 * f:.0f} % power")
+                t_new = t_sat_K(
+                    sp.dump_opening_Pa + sp.dump_band_Pa * m_out / sp.dump_capacity_kg_s
+                )
+                if abs(t_new - t_s) < _FIXED_POINT_TOL_K:
+                    t_s = t_new
+                    break
+                t_s = t_new
+            t_avg = t_s + d_loop / (x * (2.0 + x)) + 0.5 * d_loop
         t_hl, t_cl = t_avg + 0.5 * d_loop, t_avg - 0.5 * d_loop
         t_out = t_cl + q / (cfg.core_flow_kg_s * cp)
         t_m = 0.5 * (t_cl + t_out)
         t_f = t_m + q * cfg.fuel_to_moderator_resistance_K_W
-        x = self.sg_x
         t1 = (t_hl + (1.0 + x) * t_cl) / (2.0 + x)
         n = self.loops
         return PrimaryTemperatures(
@@ -131,12 +189,58 @@ class PlantModel:
         """Σ C_i T_i of all primary nodes (fuel included), J (constant c_p, reference 0 K)."""
         return float(np.sum(self.primary.capacities_J_K * _temps(state).vector()))
 
-    def initial_state(self, power_fraction: float = 1.0) -> PlantState:
-        """Steady state at ``power_fraction`` (0 < f ≤ 1) on the T_avg program, critical.
+    def _critical_insertion(self, feedback: float) -> tuple[float, ...]:
+        """Bank positions whose rod reactivity cancels ``feedback`` (the power defect).
 
-        Precursors and decay heat are saturated at the power level (PV4). At part load the
-        feedback reactivity of the lower temperatures is balanced by ρ_ext (standing in for the
-        boron adjustment of a real plant).
+        The control banks move in their insertion sequence from the reference positions, as
+        the auto rods would; beyond their range the rest is left to ρ_ext (boron, simplified).
+        """
+        ref = tuple(b.initial_insertion for b in self.cfg.rod_banks)
+        if feedback <= 0.0 or not self.control_banks:
+            return ref
+        n_ctl = len(self.control_banks)
+
+        def positions(x: float) -> tuple[float, ...]:
+            out = list(ref)
+            for i, xi in zip(
+                self.control_banks, distribute_control_insertion(x, n_ctl), strict=True
+            ):
+                out[i] = xi
+            return tuple(out)
+
+        def residual(x: float) -> float:
+            return rod_reactivity(self.cfg.rod_banks, positions(x)) + feedback
+
+        x0 = total_control_insertion([ref[i] for i in self.control_banks])
+        if residual(float(n_ctl)) > 0.0:
+            return positions(float(n_ctl))
+        return positions(float(brentq(residual, x0, float(n_ctl), xtol=1e-13)))
+
+    def reference_average_K(self, state: PlantState) -> float:
+        """T_ref of the T_avg program at the turbine load (no-load value when off line)."""
+        sec = state.secondary
+        load = 0.0 if sec.turbine_tripped else sec.turbine_input_W / self.nominal_power_W
+        return self.cfg.average_temperature_program_K(min(max(load, 0.0), 1.0))
+
+    def control_insertion(self, state: PlantState) -> float:
+        """X = Σ insertions of the control banks."""
+        return total_control_insertion([state.rod_insertion[i] for i in self.control_banks])
+
+    def initial_state(
+        self,
+        power_fraction: float = 1.0,
+        *,
+        turbine_online: bool = True,
+        rod_auto: bool = False,
+    ) -> PlantState:
+        """Steady state at ``power_fraction`` (0 < f ≤ 1), critical.
+
+        On line, T_avg is on the program; off line (hot standby, start-up), the turbine is
+        tripped and the steam dump takes the steam, which sets the SG pressure. Precursors and
+        decay heat are saturated at the power level (PV4). The control banks start where they
+        cancel the power defect (the feedback reactivity of the temperatures below full power),
+        as the auto rods leave them after a load reduction; ρ_ext (standing in for the boron
+        adjustment of a real plant) takes what the banks cannot.
 
         Raises:
             PlantConfigError: If the fraction is outside (0, 1].
@@ -148,31 +252,32 @@ class PlantModel:
             raise PlantConfigError(f"initial power fraction {f} must be within (0, 1]")
         cfg = self.cfg
         n_loops = self.loops
-        temps = self._steady_temperatures(f)
+        temps = self._steady_temperatures(f, f if turbine_online else None)
         t_s = self.steam_temperature_K(temps)
         p_s = (
             cfg.steam_generators.full_power_steam_pressure_Pa
-            if f == 1.0
+            if f == 1.0 and turbine_online
             else (saturation_pressure_Pa(t_s))
         )
         sp = self.secondary
         h = sp.steam_enthalpy_above_feed_J_kg(t_s)
         m_out = f * self.nominal_power_W / n_loops / h
         m_dump = sp.dump_flow_kg_s(p_s)
-        m_turb = m_out - m_dump
+        m_turb = m_out - m_dump if turbine_online else 0.0
         valve = m_turb / (sp.valve_coefficient_kg_s_Pa * p_s)
         if m_turb < 0.0 or valve > 1.0:
             raise PlantRangeError(f"no steady state at {100 * f:.0f} % power in the model")
         electric = sp.efficiency * n_loops * m_turb * h
         load = electric / sp.electric_100_W
-        insertion = tuple(b.initial_insertion for b in cfg.rod_banks)
         c0 = equilibrium_precursors(f, self.beta_i, self.lambda_i, self.generation_time_s)
         fb = cfg.feedback
         rho_d = fb.doppler_pcm_per_K * PCM * (temps.fuel_K - self.fuel_ref_K)
         rho_m = fb.moderator_pcm_per_K * PCM * (temps.moderator_K - self.moderator_ref_K)
+        insertion = self._critical_insertion(rho_d + rho_m)
+        rho_rods = rod_reactivity(cfg.rod_banks, insertion)
         pz = cfg.pressurizer
         q_sg = f * self.nominal_power_W / n_loops
-        return PlantState(
+        state = PlantState(
             time_s=0.0,
             n=f,
             precursors=tuple(float(v) for v in c0),
@@ -184,10 +289,10 @@ class PlantModel:
             rod_insertion=insertion,
             rod_target=insertion,
             rod_speed_per_s=self.normal_speed,
-            rho_rods=0.0,
+            rho_rods=rho_rods,
             rho_doppler=rho_d,
             rho_moderator=rho_m,
-            rho_external=-(rho_d + rho_m),
+            rho_external=-(rho_rods + rho_d + rho_m),
             thermal_power_W=f * self.nominal_power_W,
             nominal_power_W=self.nominal_power_W,
             rcs=RcsState(
@@ -226,9 +331,15 @@ class PlantModel:
                 turbine_input_W=n_loops * m_turb * h,
                 electric_W=electric,
                 condenser_W=n_loops * m_turb * h - electric + n_loops * m_dump * h,
-                turbine_speed=1.0,
+                turbine_speed=1.0 if turbine_online else 0.0,
+                turbine_tripped=not turbine_online,
             ),
+            rod_auto=rod_auto,
+            trip_timers=(0.0,) * len(TRIP_SIGNALS),
         )
+        trips = trip_conditions(state, cfg)
+        conditions = alarm_conditions(state, cfg, trips, self.reference_average_K(state))
+        return dataclasses.replace(state, alarms=initial_alarms(conditions))
 
     # -- commands ---------------------------------------------------------------------------
     def bank_index(self, name: str) -> int:
@@ -260,6 +371,8 @@ class PlantModel:
             if state.tripped:
                 return _with_event(state, f"ignored while tripped: {command.describe()}")
             i = self.bank_index(command.bank)
+            if state.rod_auto and i in self.control_banks:
+                return _with_event(state, f"ignored in auto rod control: {command.describe()}")
             target = list(state.rod_target)
             target[i] = min(_FULL_INSERTION, max(0.0, command.target_insertion))
             return dataclasses.replace(
@@ -304,7 +417,48 @@ class PlantModel:
                 return state
             sec = dataclasses.replace(state.secondary, turbine_tripped=True)
             return dataclasses.replace(_with_event(state, command.describe()), secondary=sec)
+        if isinstance(command, SetRodControl):
+            return dataclasses.replace(
+                _with_event(state, command.describe()), rod_auto=command.auto
+            )
+        if isinstance(command, SetPressureControl):
+            return dataclasses.replace(
+                _with_event(state, command.describe()), pressure_auto=command.auto
+            )
+        if isinstance(command, LatchTurbine):
+            if not state.secondary.turbine_tripped:
+                return state
+            sec = dataclasses.replace(
+                state.secondary,
+                turbine_tripped=False,
+                turbine_speed=1.0,
+                load_setpoint=0.0,
+                load_reference=0.0,
+            )
+            return dataclasses.replace(_with_event(state, command.describe()), secondary=sec)
+        if isinstance(command, AckAlarm | ResetAlarm):
+            try:
+                fn = acknowledge if isinstance(command, AckAlarm) else reset
+                alarms = fn(state.alarms, command.alarm_id)
+            except KeyError:
+                raise PlantConfigError(f"no annunciator window {command.alarm_id!r}") from None
+            return dataclasses.replace(_with_event(state, command.describe()), alarms=alarms)
+        if isinstance(command, ResetReactorTrip):
+            if not state.tripped:
+                return state
+            if any(trip_conditions(state, self.cfg)):
+                return _with_event(state, "trip reset refused: a trip signal is present")
+            return dataclasses.replace(
+                _with_event(state, command.describe()),
+                tripped=False,
+                trip_cause="",
+                trip_time_s=None,
+                rod_target=state.rod_insertion,
+                rod_speed_per_s=self.normal_speed,
+                alarms=tuple(dataclasses.replace(a, first_out=False) for a in state.alarms),
+            )
         if isinstance(command, SetPressurizerHeaters | SetSpray):
+            state = dataclasses.replace(state, pressure_auto=False)
             pz = self.cfg.pressurizer
             if isinstance(command, SetPressurizerHeaters):
                 new = dataclasses.replace(
@@ -341,6 +495,7 @@ class PlantModel:
                 power, boiling in the core, pressurizer empty or solid, SG dry).
         """
         cfg = self.cfg
+        state = self._control(state, dt_s)
         # 1. rods
         insertion = tuple(
             _move(x, target, speed * dt_s)
@@ -444,7 +599,7 @@ class PlantModel:
                 f"the core outlet ({t_out:.1f} K) reached saturation: boiling is outside the "
                 "plant model"
             )
-        return dataclasses.replace(
+        new = dataclasses.replace(
             state,
             time_s=state.time_s + dt_s,
             n=n_new,
@@ -496,6 +651,51 @@ class PlantModel:
             ),
             events=(),
         )
+        return self._protect(new, dt_s)
+
+    # -- control and protection -------------------------------------------------------------
+    def _control(self, state: PlantState, dt_s: float) -> PlantState:
+        """Automatic rods and pressurizer pressure, from the start-of-step state."""
+        cfg = self.cfg
+        if state.rod_auto and not state.tripped:
+            error = state.rcs.average_K - self.reference_average_K(state)
+            v = rod_speed_per_s(error, cfg.control, self.control_speed)
+            if v != 0.0:
+                x = self.control_insertion(state) + v * dt_s
+                target = list(state.rod_target)
+                for i, xi in zip(
+                    self.control_banks,
+                    distribute_control_insertion(x, len(self.control_banks)),
+                    strict=True,
+                ):
+                    target[i] = xi
+                state = dataclasses.replace(state, rod_target=tuple(target))
+        if state.pressure_auto:
+            p = state.pressurizer.pressure_Pa
+            pz = dataclasses.replace(
+                state.pressurizer,
+                heater_W=heater_power_W(p, cfg.pressure_Pa, cfg.control, cfg.pressurizer),
+                spray_kg_s=spray_flow_kg_s(p, cfg.pressure_Pa, cfg.control, cfg.pressurizer),
+            )
+            state = dataclasses.replace(state, pressurizer=pz)
+        return state
+
+    def _protect(self, state: PlantState, dt_s: float) -> PlantState:
+        """Trip signals, the reactor ↔ turbine trip interlocks and the annunciator."""
+        cfg = self.cfg
+        trips = trip_conditions(state, cfg)
+        if self.protection:
+            timers = update_timers(state.trip_timers, trips, dt_s)
+            state = dataclasses.replace(state, trip_timers=timers)
+            cause = tripped_signal(timers, cfg.protection.signal_delay_s)
+            if cause is not None and not state.tripped:
+                state = self.trip(state, cause)
+            if state.tripped and not state.secondary.turbine_tripped:
+                state = self.apply(state, TurbineTrip("reactor trip"))
+        conditions = alarm_conditions(state, cfg, trips, self.reference_average_K(state))
+        alarms, new = update_alarms(state.alarms, conditions)
+        events = (*state.events, *(f"ALARM: {ALARM_TEXT[i]}" for i in new))
+        return dataclasses.replace(state, alarms=alarms, events=events)
 
 
 def _temps(state: PlantState) -> PrimaryTemperatures:

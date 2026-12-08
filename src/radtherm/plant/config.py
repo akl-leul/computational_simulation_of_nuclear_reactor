@@ -26,6 +26,8 @@ from radtherm.utils.paths import configs_dir
 
 __all__ = [
     "PCM",
+    "AnnunciatorConfig",
+    "ControlConfig",
     "CoolantConstants",
     "CoreConfig",
     "CoreThermalConfig",
@@ -203,9 +205,47 @@ class HotChannelConfig(_Model):
 
 
 class ProtectionConfig(_Model):
-    """Reactor trip (M2: rod drop; the trip setpoints follow in M4)."""
+    """Simplified reactor protection: rod drop, trip setpoints, delay and permissive."""
 
     rod_drop_time_s: float = Field(gt=0.0)
+    high_flux_fraction: float = Field(gt=1.0)
+    high_pressure_Pa: float = Field(gt=0.0)
+    low_pressure_Pa: float = Field(gt=0.0)
+    low_flow_fraction: float = Field(gt=0.0, lt=1.0)
+    high_average_temperature_K: float = Field(gt=0.0)
+    otdt_k1: float = Field(gt=1.0)
+    otdt_k2_per_K: float = Field(ge=0.0)
+    otdt_k3_per_Pa: float = Field(ge=0.0)
+    permissive_power_fraction: float = Field(gt=0.0, lt=1.0)
+    signal_delay_s: float = Field(ge=0.0)
+
+
+class ControlConfig(_Model):
+    """Automatic rod and pressurizer-pressure control."""
+
+    rod_deadband_K: float = Field(ge=0.0)
+    rod_full_speed_error_K: float = Field(gt=0.0)
+    heater_band_Pa: float = Field(gt=0.0)
+    spray_start_Pa: float = Field(ge=0.0)
+    spray_full_Pa: float = Field(gt=0.0)
+
+    @model_validator(mode="after")
+    def _check(self) -> Self:
+        if self.rod_full_speed_error_K <= self.rod_deadband_K:
+            raise ValueError("the rod full-speed error must exceed the deadband")
+        if self.spray_full_Pa <= self.spray_start_Pa:
+            raise ValueError("the spray must be full above where it starts")
+        return self
+
+
+class AnnunciatorConfig(_Model):
+    """Warning thresholds of the annunciator (trip windows use the protection setpoints)."""
+
+    pressure_deviation_Pa: float = Field(gt=0.0)
+    pressurizer_level_high: float = Field(gt=0.0, lt=1.0)
+    pressurizer_level_low: float = Field(gt=0.0, lt=1.0)
+    sg_level_deviation: float = Field(gt=0.0)
+    average_temperature_deviation_K: float = Field(gt=0.0)
 
 
 class RuntimeConfig(_Model):
@@ -329,6 +369,8 @@ class PlantConfig(_Model):
     turbine: TurbineConfig
     feedwater: FeedwaterConfig
     steam_dump: SteamDumpConfig
+    control: ControlConfig
+    annunciator: AnnunciatorConfig
 
     @model_validator(mode="after")
     def _check_plant(self) -> Self:
@@ -364,6 +406,11 @@ class PlantConfig(_Model):
             problems.append("the no-load T_avg must be below the full-power T_avg")
         if self.steam_dump.opening_pressure_Pa <= sg.full_power_steam_pressure_Pa:
             problems.append("the steam dump must open above the full-power steam pressure")
+        pr = self.protection
+        if not pr.low_pressure_Pa < self.pressure_Pa < pr.high_pressure_Pa:
+            problems.append("the pressure trips must lie on both sides of the nominal pressure")
+        if pr.high_average_temperature_K <= t_avg_100:
+            problems.append("the high-T_avg trip must lie above the full-power T_avg")
         if problems:
             raise ValueError("\n".join(problems))
         return self

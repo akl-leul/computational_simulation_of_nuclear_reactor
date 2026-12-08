@@ -13,16 +13,23 @@ from dataclasses import dataclass
 from typing import ClassVar
 
 __all__ = [
+    "COMMANDS",
     "TIME_SCALES",
+    "AckAlarm",
     "Command",
+    "LatchTurbine",
     "MoveRodBank",
     "Pause",
     "ReactorTrip",
+    "ResetAlarm",
+    "ResetReactorTrip",
     "Resume",
     "SetExternalReactivity",
     "SetFeedwater",
     "SetLoadSetpoint",
+    "SetPressureControl",
     "SetPressurizerHeaters",
+    "SetRodControl",
     "SetSpray",
     "SetTimeScale",
     "StartRCP",
@@ -158,6 +165,64 @@ class TurbineTrip(Command):
 
 
 @dataclass(frozen=True)
+class LatchTurbine(Command):
+    """Reset the turbine trip and synchronise the generator (simplified: at once)."""
+
+    def describe(self) -> str:  # noqa: D102
+        return "turbine latched and synchronised"
+
+
+@dataclass(frozen=True)
+class SetRodControl(Command):
+    """Rod control mode: automatic on the T_avg program, or manual bank moves."""
+
+    auto: bool
+
+    def describe(self) -> str:  # noqa: D102
+        return f"rod control {'auto' if self.auto else 'manual'}"
+
+
+@dataclass(frozen=True)
+class SetPressureControl(Command):
+    """Pressurizer pressure control: automatic heaters/spray, or manual."""
+
+    auto: bool
+
+    def describe(self) -> str:  # noqa: D102
+        return f"pressurizer pressure control {'auto' if self.auto else 'manual'}"
+
+
+@dataclass(frozen=True)
+class AckAlarm(Command):
+    """Acknowledge one annunciator window (``None``: all)."""
+
+    alarm_id: str | None = None
+
+    def describe(self) -> str:  # noqa: D102
+        return f"acknowledge {self.alarm_id or 'all alarms'}"
+
+
+@dataclass(frozen=True)
+class ResetAlarm(Command):
+    """Reset cleared annunciator windows (``None``: all)."""
+
+    alarm_id: str | None = None
+
+    def describe(self) -> str:  # noqa: D102
+        return f"reset {self.alarm_id or 'all alarms'}"
+
+
+@dataclass(frozen=True)
+class ResetReactorTrip(Command):
+    """Reset the reactor trip (only when no trip signal is present); the rods stay in."""
+
+    needs_confirmation: ClassVar[bool] = True
+
+    def describe(self) -> str:  # noqa: D102
+        return "reactor trip reset"
+
+
+@dataclass(frozen=True)
 class SetTimeScale(Command):
     """Plant time per wall time (one of :data:`TIME_SCALES`)."""
 
@@ -187,3 +252,27 @@ class Step(Command):
     def __post_init__(self) -> None:
         if self.steps < 1:
             raise ValueError("steps must be ≥ 1")
+
+
+COMMANDS: dict[str, type[Command]] = {
+    c.__name__: c
+    for c in (
+        MoveRodBank,
+        SetExternalReactivity,
+        ReactorTrip,
+        StartRCP,
+        StopRCP,
+        SetLoadSetpoint,
+        SetPressurizerHeaters,
+        SetSpray,
+        SetFeedwater,
+        TurbineTrip,
+        LatchTurbine,
+        SetRodControl,
+        SetPressureControl,
+        AckAlarm,
+        ResetAlarm,
+        ResetReactorTrip,
+    )
+}
+"""Plant commands by class name (the scenario files refer to them by name)."""
