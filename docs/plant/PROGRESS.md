@@ -12,8 +12,8 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
 | M5 Assets as code | ✅ checkpoint passed |
 | M6 3D world and live mapping | ✅ checkpoint passed |
 | M7 Navigation and hand-off | ✅ checkpoint passed |
-| M8 Interaction | 🔄 |
-| M9 Control room, console, tour | ⏳ |
+| M8 Interaction | ✅ checkpoint passed |
+| M9 Control room, console, tour | 🔄 |
 | M10 Hardening, packaging, docs | ⏳ |
 
 ## Notes
@@ -239,4 +239,25 @@ without approval stops (decisions log, 2026-12-07); merge to `main` only after `
   - Coverage is 96 % overall, core 99 %, `plant/` 99 %. Three M8 files that were written while the suite ran are left out; the raw total with them is 93 %.
   - `plant3d/panda_input.py` (0 %) runs only with an on-screen Panda window, so the off-screen tests cannot reach it.
   - `navigation.py` is at 96 %.
+
+### M8 — Interaction (2026-12-08)
+
+- **Delivered:**
+  - `plant3d/info.py` (pure): a registry of 225 pickable parts (32 components and rod banks, plus 193 fuel assemblies). Every part has an info card with a title, 2–3 educational sentences, a system and live values read directly from `PlantState`, in SI. The radial assembly power is the only value the model does not compute; it carries the `illustrative` flag and the card shows a badge. Also `ValueHistory`, which holds the sparkline series.
+  - `plant3d/callouts.py` (pure): two label columns that never overlap, with leader lines (property-tested with hypothesis).
+  - `plant3d/interaction.py`: camera-ray picking (hidden geometry is skipped, and x-rayed shells let the ray through), hover and selection tints, x-ray of the outer shells, per-part cutaways, a focus pose, and callout anchors drawn on Panda's 2D layer.
+  - The service gets `pick`, `select`, `card`, `card_history`, `highlight_system`, `set_xray`, `set_cutaway` (kept across zone changes), `focus`, `show_labels` and `take_pointer`.
+  - The tab gets click-to-pick and hover in every mode (Qt in mirror mode, Panda polling otherwise), an info-card panel (Focus / Cutaway / Show in mimic), and X-ray, Labels and Highlight system buttons.
+- **Checkpoint:**
+  - Every pickable has a card and scene nodes.
+  - Card values equal the state, both from the pure function and through the open view.
+  - The GUI round trip passes: click the vessel → card → focus, cutaway, x-ray, labels, system highlight → close.
+  - Renders are in `artifacts/plant/m8/`.
+- **Deviations:**
+  - Highlights are colour tints, not outlines: the simplepbr pipeline has no outline pass.
+  - Cutaways reuse the pre-built capped cutaway meshes from M5/M6 instead of live clip planes, so only the containment, vessel, steam generators and pressurizer can be cut. The turbine casings are always shown cut open (the M5 asset), so the turbine has no toggle.
+  - "Show in mimic" emits a signal but stays disabled until the M9 mimic exists.
+- **Known issues:** a label's leader line points at the centre of its part's bounding box, and labels are not tested for occlusion, so the line can land on a part in front.
+- **Checks:** 1199 passed, 1 skipped (CoolProp not installed) in 22 min; ruff and mypy clean.
+  - The coverage total of that run (90 %) is not meaningful: M9 files were added and measured files edited while it ran (the suite was left running so work could go on), so the coverage figures come from the M9 run.
 

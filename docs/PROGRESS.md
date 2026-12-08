@@ -153,6 +153,8 @@ Legend: ⏳ not started · 🔄 in progress · 🟡 ready for review · ✅ appr
   generated sky/IBL and haze; the plant tab now runs the plant) done.
 - 2026-12-08 — Plant add-on M7 (orbit/fly/walk navigation with capsule collision, teleports,
   minimap, breadcrumbs, Enter fuel rod → 3D View / Ride the Flow and Back to plant) done.
+- 2026-12-08 — Plant add-on M8 (picking, info cards with live values, sparklines and an
+  "illustrative" badge, callout labels, x-ray, per-part cutaways, system highlight) done.
 
 ## Phase reports
 
